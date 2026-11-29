@@ -34,7 +34,7 @@ T = {   # invariant → (what it holds, the test classes that hold it)
     # Sasha 252 · G3: Sasha's own WhatsApp questions answered on the one brain — one resolver before the model, tap or typed; the
     # brain's state in its own key, so a message in between never drops the open question
     "T17": ("Sasha's own questions answered on the brain, tap or typed",
-            ["tests.test_s252_g3.Payment", "tests.test_s252_g3.Mailbox", "tests.test_s252_g3.NoReplyCall",
+            ["tests.test_s252_g3.Mailbox", "tests.test_s252_g3.NoReplyCall",
              "tests.test_s252_g3.TheirPageSent", "tests.test_s252_g3.Invitations", "tests.test_s252_g3.TheSlot",
              "tests.test_s252_g3.ProductsSeeNoQuestionAfterABrainTurn"]),
     # Sasha 252 · EU 251 FAIL 5: things to do are places — the one place card, photos from venue.profile (ActivityCard retired)

@@ -9,5 +9,9 @@
  },
  "vectors": {
   "vectors/whatsapp_card.json": "6569088b594ab549c009a88a70e95dbe8a328ea9d197d3e66042296a6373116b"
+ },
+ "spec": {
+  "source": "agapi spec/ at ab7a2059f13cc421526eceb39212ba99d27ddc43 — every file AGAPI_MANIFEST.json's sources_sha256 lists, byte-identical (Sasha 426)",
+  "checked_by": "tests/test_s426_contract_requests.py (the MANIFEST's own sums; no file missing, none extra)"
  }
 }

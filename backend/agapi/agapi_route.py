@@ -253,6 +253,11 @@ async def post(url: str, key: str, op: str, body: dict, headers: Dict[str, str],
     t0, status, version = time.perf_counter(), None, None
     if _LANE.get():   # Sasha 287 · a test run's lane, said on every call
         headers = {**headers, "AgAPI-Lane": _LANE.get()}
+    from agapi import contract_request as CRQ   # Sasha 426 · what the operation's published entry requires (version, request id, idempotency)
+    try:
+        headers = CRQ.headers(op, headers)
+    except KeyError:   # an operation the vendored contract doesn't hold is never sent
+        return {"ok": False, "error": {"code": "unknown_operation", "message": f"{op} is not in Sasha's vendored contract; not sent"}}
     held = _WAIT.get(_hold_key(url, key), 0) - time.time()
     if held > 0:   # Sasha 325 · AgAPI said "slow down" (429, Retry-After): nothing is sent to that key until it has passed — AgAPI's own
         # client contract ("wait retry_after_s, then retry"), never a limit of Sasha's. A refused call counts toward AgAPI's minute too:

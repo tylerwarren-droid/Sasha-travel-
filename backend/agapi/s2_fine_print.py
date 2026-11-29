@@ -258,7 +258,7 @@ async def _agapi(op: str, body: dict, approval: Optional[str] = None) -> Dict[st
     url, key = await AR.client_for("cards")   # Sasha 249 · ONE ROUTE: the call in progress (run_tool's `using`), else cards' route
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "card fine print isn't switched on yet"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": "s2fp_" + secrets.token_hex(12)}
+    h = {"Authorization": f"Bearer {key}", "content-type": "application/json"}
     if approval:
         h["AgAPI-Approval-Id"] = approval
     return await AR.post(url, key, op, body, h, 90.0)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family

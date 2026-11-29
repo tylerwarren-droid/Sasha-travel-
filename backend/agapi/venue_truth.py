@@ -19,7 +19,6 @@ import asyncio
 import logging
 import os
 import re
-import secrets
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
@@ -51,8 +50,7 @@ async def _agapi(op: str, body: dict) -> Dict[str, Any]:
     url, key = await AR.client_for(FAMILY)   # Sasha 249 · ONE ROUTE (the copied URL/key block is gone)
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the venue engine isn't switched on"}}
-    return await AR.post(url, key, op, body, {"Authorization": f"Bearer {key}", "content-type": "application/json",
-                                             "Idempotency-Key": "s2vt_" + secrets.token_hex(12)}, ENGINE_TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
+    return await AR.post(url, key, op, body, {"Authorization": f"Bearer {key}", "content-type": "application/json"}, ENGINE_TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
 
 
 CALL: Callable[..., Awaitable[Dict[str, Any]]] = _agapi   # tests / the gate replace it (scripts/venue_engine_fake.py)

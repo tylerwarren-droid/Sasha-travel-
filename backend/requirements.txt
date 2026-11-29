@@ -23,3 +23,4 @@ Pillow==12.3.0  # CR 33 · the card's highlights and strip
 reportlab==5.0.1  # CR 37 · its Bitstream Vera font: the visa pack prints accents (products/relocation/three.py)
 icalendar==6.1.0  # Sasha 312 · the standard iCalendar parser the calendar update files are validated with (tests/test_s312.py)
 phonenumbers==9.0.*   # Sasha 363 · a mobile a supplier accepts (contacts.supplier_mobile)
+jsonschema==4.25.1   # Sasha 426 · every AgAPI request validated against AgAPI's own vendored schemas (tests/test_s426_contract_requests.py)

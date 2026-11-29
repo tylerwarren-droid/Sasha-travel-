@@ -21,6 +21,7 @@ import asyncio
 import dataclasses
 import logging
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Mapping, Optional, Tuple
@@ -167,8 +168,25 @@ def money_or_time_asked(reading) -> Optional[str]:
         if r.get("what") in ("deposit", "fee", "card", "different_time", "different_date") or \
                 (r.get("what") != "call_back" and BR.call_answer(q)["end_call"]):
             return q or str(r.get("what"))
-    from . import payments_t0 as PT0   # the deposit words in the venue's own lines (its reader, unchanged)
-    return PT0.deposit_asked(reading)
+    return deposit_asked(reading)
+
+
+#: the venue's words asking for money or a card on a call — a READING (the call stops; Sasha agreed to nothing, calls.DEPOSIT_RULE).
+#: Sasha 424 · it moved here when S-81's deposit request was deleted at source: Sasha builds no payment request from the venue's
+#: words (a deposit is a term, and a term is AgAPI's fact).
+_DEPOSIT = re.compile(r"dep[óo]sito|se[ñn]al|deposit|pre-?pay|prepayment|anticipo|tarjeta|card|garant[ií]a|sinal|acompte|arrhes|caparra|anzahlung", re.I)
+
+
+def deposit_asked(reading) -> Optional[str]:
+    """The venue's own words asking for a deposit or card on this call — or None."""
+    for r in getattr(reading, "raised", None) or []:
+        if r.get("what") in ("deposit", "card") or _DEPOSIT.search(r.get("quote") or ""):
+            return r.get("quote")
+    m = _DEPOSIT.search(getattr(reading, "venue_words", "") or "")
+    if m:
+        words = reading.venue_words
+        return " / ".join(t for t in words.split(" / ") if _DEPOSIT.search(t)) or words[:300]
+    return None
 
 
 async def _follow_up(call: dict, reading) -> None:

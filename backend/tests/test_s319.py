@@ -120,8 +120,8 @@ class NoVenueSenderOutsideAgAPI(unittest.TestCase):
     def test_the_last_old_senders_are_gone(self):
         from agapi import s2_hotel as H, s2_tools as S2, s2_whatsapp as SW
         from app.services import golf_agent as G
-        from booking_signer import payments_t0 as PT0
-        self.assertFalse(hasattr(PT0, "ask_venue_for_link"))                      # a payment-link request to the venue
+        import importlib.util
+        self.assertIsNone(importlib.util.find_spec("booking_signer.payments_t0"))   # a payment-link request to the venue (Sasha 424: the module)
         self.assertFalse((BACKEND / "booking_signer/optin_page.py").exists())       # the Work-with-Sasha page and its venue email (retired)
         self.assertFalse((BACKEND.parent / "frontend/app/work-with-sasha").exists())
         self.assertFalse(hasattr(SW, "_twilio"))                                    # old S1's own WhatsApp to a third party

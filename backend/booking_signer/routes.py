@@ -31,7 +31,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from . import calendar_sync, call_routes, invitations, mailbox, payments_t0, cancel_routes, contacts, form_rung, guest_whatsapp, inbound_phone, ladder_routes, optins, proactive, receipt, reservation as RS, retention, stop
+from . import calendar_sync, call_routes, invitations, mailbox, cancel_routes, contacts, form_rung, guest_whatsapp, inbound_phone, ladder_routes, optins, proactive, receipt, reservation as RS, retention, stop
 from . import venue_read as V
 from .vault import api as vault_api, crypto as vault_crypto, gdpr as vault_gdpr, kms as vault_kms
 from .vault.store import PostgresVaultStore
@@ -97,7 +97,6 @@ vault_crypto.STORE = PostgresVaultStore(STORE)   # S-78 · the vault (sql/021)
 proactive.STORE = proactive.PostgresProactiveStore(STORE)   # S-83 · reminders (sql/026)
 calendar_sync.STORE = calendar_sync.PostgresCalendarStore(STORE)   # S-79 · Google Calendar (sql/022)
 invitations.STORE = invitations.PostgresInviteStore(STORE)   # S-80 · invitations (sql/023)
-payments_t0.STORE = payments_t0.PostgresPaymentStore(STORE)   # S-81 · tier 0 (sql/024)
 mailbox.STORE = mailbox.PostgresMailboxStore(STORE)   # S-82 · Gmail read-only (sql/025)
 from . import trains as _trains  # noqa: E402
 _trains.STORE = _trains.PostgresTrainStore(STORE)   # Sasha 327 · a train on the trip (sql/046)
@@ -578,7 +577,6 @@ router.include_router(calendar_sync.router)   # S-79 · /api/booking/google
 from . import outlook as _outlook  # noqa: E402
 router.include_router(_outlook.router)   # CR 86 · /api/booking/outlook (Outlook / Microsoft 365, read-only)
 router.include_router(invitations.router)   # S-80 · /api/booking/invite (public, rate-limited)
-router.include_router(payments_t0.router)   # S-81 · /api/booking/payments/{id}/approve
 router.include_router(mailbox.router)   # S-82 · /api/booking/mailbox
 from . import ops as _ops  # noqa: E402
 router.include_router(_ops.router)   # Sasha 121 · /api/booking/ops (founder only)

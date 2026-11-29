@@ -20,6 +20,8 @@ KANOE 27 Nov 16:18: "go, drop it, switch off and fix CI".
 | `group_report.keep` + report row | "it can't be refunded" / "only the airline can cancel it" / "it can't be changed", kept on the trip as `cond:<member>` and drawn in the report | **deleted**: nothing written, and the report reads no `cond:` (rows kept from before are never read) |
 | `group_book` | carried each part's `conditions`; the `incomplete` reason said "(only the airline can cancel it)" | **deleted** |
 
+| `payments_t0` (S-81, Q1) | built a deposit payment request from the venue's words on a call (amount, payee, `venue_terms_quote`), with a read-back, an approve route (`/api/booking/payments/{id}/approve`) and a WhatsApp yes/no question | **deleted**: the module, the route mount, `push_payment_question` and the `payment` pending kind. The call still **stops** on their deposit words (`call_routes.deposit_asked`, moved to its one reader), and Sasha agrees to nothing. `063_no_payment_requests.sql` drops the table (⚠ destructive, NOT applied; Tyler's yes, the chat applies it) |
+
 **These return ONLY as AgAPI facts:**
 - venue words → FP-4 `venue_words` facts;
 - DMC terms → FP-3;
@@ -105,7 +107,7 @@ Each was found by bisecting the modules that run before the failing test.
 **Named, not changed here:**
 - `group_book.MANDATE_FACTS["fare_not_refundable"]` is AgAPI's mandate reason for **refusing an offered fare**, not a booking's term.
 - The "They said: …" line quotes the venue's reply as their message, not as a term.
-- `payments_t0` (S-81) builds a deposit payment request from the venue's words on a call. **That is a third unsourced term**, outside this ticket's two. It is Tyler's question.
+- `payments_t0` (S-81), the deposit request built from the venue's words: **deleted at source on Tyler's answer (KANOE 27 Nov 19:02, Q1)**. See below.
 
 ## Open question (found fixing the Postgres tests): ⛔
 `MemoryGuestStore.put_state` (`booking_signer/guest_whatsapp.py:227`) still keeps a `history` that the Postgres store dropped in Sasha 392.

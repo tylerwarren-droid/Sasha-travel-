@@ -418,7 +418,6 @@ class R8DepositAsked(unittest.TestCase):
                 return {"wa_id_sha256": "x" * 64}
         for p in (mock.patch.object(GW, "_tell", tell), mock.patch.object(GW, "STORE", _Store()),
                   mock.patch.object(GW, "venue_display", mock.AsyncMock(return_value="Casa Lucio")),
-                  mock.patch.object(GW, "push_payment_question", mock.AsyncMock(side_effect=AssertionError("asked to pay"))),
                   mock.patch.object(CR.C, "place_call", mock.AsyncMock(side_effect=AssertionError("a confirmation call"))),   # Sasha 269 · moved
                   mock.patch("booking_signer.guest_receipt.send_after_call", mock.AsyncMock(return_value="sent"))):
             p.start()
@@ -426,11 +425,12 @@ class R8DepositAsked(unittest.TestCase):
         BD._STOPPED.pop(ACCT, None)
 
     def test_the_person_is_told_and_never_asked_to_pay(self):
-        from booking_signer import payments_t0 as PT0
-        with mock.patch.object(PT0, "after_call", mock.AsyncMock(side_effect=AssertionError("a payment request"))):
-            reading = C.CallReading(state="answered", outcome="unclear", venue_words="Sí, pero hace falta una señal de 20 euros.",
-                                    raised=[{"what": "deposit", "quote": "hace falta una señal de 20 euros"}])
-            run(CR._follow_up({"call_id": "c-1", "account_id": ACCT, "trip_item_id": "t-1", "brief": {"purpose": "book"}}, reading))
+        import importlib.util
+        self.assertIsNone(importlib.util.find_spec("booking_signer.payments_t0"))   # Sasha 424 · no payment request, from anywhere
+        self.assertFalse(hasattr(GW, "push_payment_question"))
+        reading = C.CallReading(state="answered", outcome="unclear", venue_words="Sí, pero hace falta una señal de 20 euros.",
+                                raised=[{"what": "deposit", "quote": "hace falta una señal de 20 euros"}])
+        run(CR._follow_up({"call_id": "c-1", "account_id": ACCT, "trip_item_id": "t-1", "brief": {"purpose": "book"}}, reading))
         self.assertEqual(len(self.told), 1)
         self.assertTrue(self.told[0].startswith("I stopped the booking call to Casa Lucio (they asked for a deposit"))
         self.assertNotIn("€", self.told[0])

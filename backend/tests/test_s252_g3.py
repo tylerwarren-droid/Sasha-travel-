@@ -85,35 +85,6 @@ class Base(TG.Base):
 
 # ── each kind: tap → answered; TYPED → answered (was lost); a message in between → the brain, the question still open ─────
 
-class Payment(Base):
-    def ask(self):
-        run(GW.push_payment_question({"account_id": ACCOUNT}, {"id": "pay-1234567890", "read_back_sha256": "b" * 64, "payee": "Casa Lucio",
-                                                              "read_back_lines": ["Casa Lucio asks a €20 deposit.", "Ask them for the payment link?"]}))
-        self.assertEqual(self.pend()["kind"], "payment")
-
-    def test_tap(self):
-        self.ask()
-        self.say("", payload=self.last_buttons()[0], text="Yes, ask them")
-        self.assertIn("/api/booking/payments/pay-1234567890/approve", self.paths())
-        self.assertEqual(self.seen, [])
-        self.assertIsNone(self.st()["pending"])
-
-    def test_typed_yes_after_a_message_in_between(self):
-        self.ask()
-        self.in_between()
-        self.say("yes please")
-        self.assertIn("/api/booking/payments/pay-1234567890/approve", self.paths())
-        self.assertEqual(GW.api.calls[-1][3]["approval"], {"how": "whatsapp_text", "said": "yes please"})
-        self.assertEqual(self.bodies()[-1], "I've asked Casa Lucio for their payment link.")
-        self.assertEqual(self.seen, ["what's the weather in Madrid tomorrow"])
-
-    def test_typed_no(self):
-        self.ask()
-        self.say("no")
-        self.assertIn("I haven't asked Casa Lucio for anything", self.bodies()[-1])
-        self.assertIsNone(self.st()["pending"])
-
-
 class Mailbox(Base):
     def ask(self):
         run(MB._offer_on_whatsapp(ACCOUNT, [{"id": "find-123456789", "offer_sha256": "d" * 64,
@@ -262,7 +233,7 @@ class TheSlot(Base):
 
         async def nothing(*a, **k):
             return None
-        st = {"history": [], "pending": {"kind": "payment", "at": NOW.isoformat(), "id": "p", "sha": "s", "venue": "V"}}
+        st = {"history": [], "pending": {"kind": "mailbox", "at": NOW.isoformat(), "id": "p", "sha": "s"}}
         self.patches[0].stop()                                        # the REAL wa_agent.agent_turn this time
         try:
             with mock.patch("app.agent.sasha.turn_with_quiver", quiver), mock.patch("app.agent.sasha.over_budget", nothing), \
@@ -270,7 +241,7 @@ class TheSlot(Base):
                 run(WA.agent_turn(self.ch, "save my passport", "", st, GW.Out(), NOW))
         finally:
             self.patches[0].start()
-        self.assertEqual(st["pending"]["kind"], "payment")              # Sasha's question untouched
+        self.assertEqual(st["pending"]["kind"], "mailbox")              # Sasha's question untouched
         self.assertEqual(st["agent"]["photo_for"]["kind"], "passport")  # the brain's state in its own key
 
     def test_the_old_wa_agent_pending_is_read_once(self):
@@ -288,21 +259,21 @@ class TheSlot(Base):
         self.assertNotIn("kind", GW.STORE.state[key]["pending"])
 
     def test_a_question_and_the_brains_state_share_the_column_and_come_back_apart(self):
-        run(GW.push_payment_question({"account_id": ACCOUNT}, {"id": "pay-1234567890", "read_back_sha256": "b" * 64, "payee": "Casa Lucio",
-                                                              "read_back_lines": ["x", "Ask them?"]}))
+        run(MB._offer_on_whatsapp(ACCOUNT, [{"id": "find-123456789", "offer_sha256": "d" * 64,
+                                             "offered_sentence": "Found in your Gmail: Casa Lucio, Saturday 21:00. Add it?"}]))
         st = self.st()
-        self.assertEqual(st["pending"]["kind"], "payment")
+        self.assertEqual(st["pending"]["kind"], "mailbox")
         self.assertNotIn("_agent", st["pending"])
         self.assertTrue(st["agent"]["last_seen"])
 
     def test_a_newer_question_of_the_brains_takes_a_bare_yes(self):
-        st = {"pending": {"kind": "payment", "at": NOW.isoformat()}, "agent": {"asked": (NOW + GW.timedelta(minutes=1)).isoformat()}}
+        st = {"pending": {"kind": "mailbox", "at": NOW.isoformat()}, "agent": {"asked": (NOW + GW.timedelta(minutes=1)).isoformat()}}
         self.assertFalse(GW.answers_sashas_question(st, "yes", "", NOW))
         st["agent"]["asked"] = (NOW - GW.timedelta(minutes=1)).isoformat()
         self.assertTrue(GW.answers_sashas_question(st, "yes", "", NOW))
 
     def test_only_sashas_own_kinds(self):
-        for kind in ("product", "amb", "need"):
+        for kind in ("product", "amb", "need", "payment"):   # Sasha 424 · "payment" (S-81's deposit question) is deleted
             self.assertFalse(GW.answers_sashas_question({"pending": {"kind": kind, "at": NOW.isoformat()}}, "yes", "", NOW), kind)
 
 
@@ -332,8 +303,8 @@ class ProductsSeeNoQuestionAfterABrainTurn(Base):
         super().tearDown()
 
     def test_a_bare_ad_after_a_brain_turn_is_ad_and_waits_while_sasha_asks(self):
-        run(GW.push_payment_question({"account_id": ACCOUNT}, {"id": "pay-1234567890", "read_back_sha256": "b" * 64, "payee": "Casa Lucio",
-                                                              "read_back_lines": ["x", "Ask them?"]}))
+        run(MB._offer_on_whatsapp(ACCOUNT, [{"id": "find-123456789", "offer_sha256": "d" * 64,
+                                             "offered_sentence": "Found in your Gmail: Casa Lucio, Saturday 21:00. Add it?"}]))
         from products import tools as TL
         # Sasha 379b · bare "ad" is AD's word — AgAPI's to take on the first call (CR 192); here only its reading as a word stays
         self.assertEqual(TL.route("ad", None), "diligence")

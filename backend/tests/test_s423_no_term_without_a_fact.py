@@ -38,7 +38,9 @@ KNOWN_DEBT: tuple = ()
 #: group report's fare conditions). None may return: a term comes back ONLY as an AgAPI fact (facts.answer — FP-3/FP-4, the group
 #: fine print). Matched in code, not in tests or docs.
 COMPOSERS = ("terms_of(", "booking_terms", "by_words", "cancel_by_of", "Cancellation deadline for", "only the airline can cancel it",
-             "it can't be refunded", "it can't be changed", "with_terms(", "row_terms(", "termHead", "TERM_LABEL", "cancelBy(")
+             "it can't be refunded", "it can't be changed", "with_terms(", "row_terms(", "termHead", "TERM_LABEL", "cancelBy(",
+             # Sasha 424 · Q1 (KANOE 27 Nov 19:02): S-81's deposit request built from the venue's words, deleted at source
+             "payments_t0", "payment_requests", "venue_terms_quote", "push_payment_question", "/payments/{")
 
 def _files(base: pathlib.Path, exts):
     for p in base.rglob("*"):
@@ -108,6 +110,7 @@ class NoTermWithoutAFact(unittest.TestCase):
             bad += [f"{p.relative_to(ROOT)}: {c}" for c in COMPOSERS if c in t]
         self.assertEqual(bad, [])
         self.assertFalse((BACKEND / "agapi" / "booking_terms.py").exists())
+        self.assertFalse((BACKEND / "booking_signer" / "payments_t0.py").exists())
 
 
     def test_the_name_rule_catches_the_class_and_nothing_else(self):

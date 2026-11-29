@@ -9,7 +9,7 @@ import pathlib
 import unittest
 from unittest import mock
 
-from booking_signer import calls as C, payments_t0 as PT0, reservation as RS
+from booking_signer import calls as C, reservation as RS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ACCOUNT = "88888888-8888-4888-8888-888888888888"
@@ -50,15 +50,18 @@ class Reading:
 
 
 class Tier0(unittest.TestCase):
-    def setUp(self):
-        asyncio.set_event_loop(asyncio.new_event_loop())
-        self.saved = PT0.STORE
-        PT0.STORE = PT0.MemoryPaymentStore()
-        self.call = {"account_id": ACCOUNT, "trip_item_id": "t-1", "brief": {"purpose": "book", "date": "2026-10-03", "time": "21:00",
-                                                                              "party": 2, "name": "Warren", "language": "es"}}
-
-    def tearDown(self):
-        PT0.STORE = self.saved
+    def test_no_deposit_request_is_built_from_the_venues_words(self):
+        """Sasha 424 · Q1 (KANOE 27 Nov 19:02): a deposit is a booking term, and a term is AgAPI's fact. S-81's request built from
+        the venue's words (its store, its read-back, its approve route, its WhatsApp question) is deleted at source; the call still
+        STOPS on their deposit words (call_routes.deposit_asked) and Sasha agrees to nothing."""
+        import importlib.util
+        from booking_signer import call_routes as CR, guest_whatsapp as GW, routes as RT
+        self.assertIsNone(importlib.util.find_spec("booking_signer.payments_t0"))
+        self.assertFalse(hasattr(GW, "push_payment_question"))
+        self.assertNotIn("payment", GW.SASHAS_OWN)
+        self.assertFalse([r for r in RT.router.routes if "/payments/" in getattr(r, "path", "")])
+        self.assertEqual(CR.deposit_asked(Reading("Sí. / Pero necesitamos una señal de 20 euros por tarjeta.")), "Pero necesitamos una señal de 20 euros por tarjeta.")
+        self.assertIsNone(CR.deposit_asked(Reading("Sí, perfecto, os esperamos.")))
 
     def test_2_the_call_agrees_to_no_money_and_a_money_yes_stays_unclear(self):
         self.assertTrue(RS.CONSTRAINTS["no_card"])                              # Sasha never gives a card
@@ -72,33 +75,6 @@ class Tier0(unittest.TestCase):
         for never in ("card number", "cvv", "expiry"):
             self.assertNotIn(never, C.DEPOSIT_RULE.lower())
         self.assertIsNotNone(C._MONEY.search("Sí, pero hay que dejar 20 euros de señal"))
-
-    def test_1_one_amount_one_yes(self):
-        pr = run(PT0.after_call(self.call, Reading("Sí. / Pero necesitamos una señal de 20 euros por tarjeta."), "Casa Lucio"))
-        self.assertEqual((pr["amount_minor"], pr["payee"], pr["tier"]), (2000, "Casa Lucio", "guest_direct"))
-        self.assertTrue(pr["read_back_lines"][0].startswith("Casa Lucio needs €20 deposit for Saturday 3 October at 21:00, 2 people."))
-        self.assertIn("I never see your card", pr["read_back_lines"][1])
-        other = PT0.read_back("Casa Lucio", 3000, "30 euros", "2026-10-03 at 21:00, 2 people")
-        self.assertNotEqual(PT0.sha(other), pr["read_back_sha256"])                  # another amount, another yes
-        self.assertIsNone(run(PT0.after_call(self.call, Reading("Sí, 20 euros de señal."), "Casa Lucio")))   # once per booking
-
-    def test_3_the_venue_is_never_asked_for_a_link_from_here(self):
-        """Sasha 319 · the approve route asked the VENUE (Sasha's own text / email) for its payment link — Sasha's own send to a venue,
-        retired: whatever the yes, nothing is sent (410). Its row-maker (after_call) stays a reading only."""
-        from fastapi import FastAPI, Request
-        from fastapi.testclient import TestClient
-        from booking_signer import gate
-        pr = run(PT0.after_call(self.call, Reading("Hace falta una señal de 20 €."), "Casa Lucio"))
-        app = FastAPI()
-        app.include_router(PT0.router, prefix="/api/booking")
-
-        async def as_account(request: Request):
-            request.state.account = ACCOUNT
-        app.dependency_overrides[gate.require_booking_key] = as_account
-        r = TestClient(app).post(f"/api/booking/payments/{pr['id']}/approve",
-                                 json={"read_back_sha256": pr["read_back_sha256"], "approval": {"how": "whatsapp_button"}})
-        self.assertEqual((r.status_code, r.json()["rule"], r.json()["sent"]), (410, "venue_send_retired", False))
-        self.assertFalse(hasattr(PT0, "ask_venue_for_link"))
 
     def test_6_no_column_holds_a_card_number(self):
         import re

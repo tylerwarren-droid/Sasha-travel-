@@ -149,7 +149,7 @@ class NothingSheSaysAsksForALink(unittest.TestCase):
     FINE = [V.FLOOR, V.floor_line("listing"), "I'll send their page to your phone.", "Their page is on your screen.",
             "The link is on your screen — tap it.", "I'll tell you when their page confirms.", V.OPEN_WEBSITE, V.OPEN_LISTING]
     # words that are NOT hers to the person: the person's own yes, an SMS to a venue, this detector's own docstring
-    ALLOWED = {("agapi/v0.py", "send me the link"), ("booking_signer/payments_t0.py", ", could you send the deposit payment link")}
+    ALLOWED = {("agapi/v0.py", "send me the link")}
 
     def test_the_detector(self):
         for t in self.ASKS:

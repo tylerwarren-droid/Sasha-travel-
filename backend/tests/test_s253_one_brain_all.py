@@ -165,7 +165,7 @@ class InFront(Base):
 
     def test_sashas_own_question_is_answered_by_the_code_that_asked_it(self):   # the G3 resolver
         st = run(GW.STORE.get_state(GW.wa_key(GUEST)))
-        st["pending"] = {"kind": "payment", "at": NOW.isoformat(), "id": "pay-1", "sha": "p" * 64, "venue": "Botavara"}
+        st["pending"] = {"kind": "mailbox", "at": NOW.isoformat(), "id": "find-1", "sha": "p" * 64}   # Sasha 424 · one of her own kinds ("payment" is deleted)
         run(GW.STORE.put_state(GW.wa_key(GUEST), st))
         with mock.patch.object(GW, "_answer_pending", mock.AsyncMock(return_value=True)) as ap:
             self.say("yes")

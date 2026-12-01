@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Mapping
 
 from . import postcheck as PC
 from . import reader as R
+from . import said as SAY
 
 log = logging.getLogger("sasha.julia")
 
@@ -33,8 +34,8 @@ HELLO = {"en": "Hi, I'm Julia, an AI for Luxury Offseason. I can tell you how mu
                "from prices we've measured. Where would you like to go?",
          "es": "Hola, soy Julia, una inteligencia artificial de Luxury Offseason. Te cuento cuánto menos cuestan los hoteles de cinco "
                "estrellas fuera de temporada, según precios que hemos medido. ¿Adónde te gustaría ir?"}
-#: §3.1 (c) — the site's own unread sentence, said the same way
-UNREAD = {"en": "I can't see the measurements right now.", "es": "Ahora mismo no puedo ver las mediciones."}
+#: §3.1 (c) — the site's own unread sentence: the site's file (said.py, Sasha 434), never a copy here
+UNREAD = {lang: SAY.unread(lang) for lang in ("en", "es")}
 #: §5 — the post-check's replacement
 NO_MEASUREMENT = {"en": "I don't have a measurement for that.", "es": "No tengo una medición de eso."}
 
@@ -72,7 +73,12 @@ def prompt(lang: str) -> str:
         "future or what prices will do; 'guaranteed', 'best price', 'lowest price' or 'cheapest'; who supplies the prices, any booking "
         "site's name, commission or package prices; whether rooms are available now. If asked who you work for: LuxuryOffseason; "
         "Kanoe runs it, if they ask further.\n"
-        "A place is 'not measured' ONLY when the tool's item for it says not_measured. If the tool says not_a_destination, it is not "
+        "WHAT ISN'T MEASURED is said ONLY in the site's own words: when the tool's answer carries site_says, say those sentences word for "
+        "word (a place's name may come before them), and describe nothing unmeasured any other way — never offer a list of what is "
+        "measured unless the tool returned one. Asked what is measured: name the measured places as the tool lists them (as the "
+        "site does), then say site_says — never count anything yourself; the only counts you say are the tool's own numbers and "
+        "site_says. "
+        "A place is unmeasured ONLY when the tool's item for it says not_measured. If the tool says not_a_destination, it is not "
         "one of the places LuxuryOffseason measures (if the list holds the same place under another name, read it again by that name). "
         "If the tool says not_held, LuxuryOffseason has no such hotel there (not_in_destination) or no such place (unknown_key): say so, "
         "never that it is not measured. "
@@ -95,9 +101,10 @@ def greeted(history: Any) -> bool:
                for m in (history or []))
 
 
-def tool_content(result: Mapping[str, Any]) -> str:
-    """Sasha 432 · what the turn is given: the reader's answer WHOLE — never cut (a cut list made her deny #40 and #44)."""
-    return json.dumps(result, separators=(",", ":"))
+def tool_content(result: Mapping[str, Any], says: List[str] = ()) -> str:
+    """Sasha 432 · what the turn is given: the reader's answer WHOLE — never cut (a cut list made her deny #40 and #44). Sasha 434 · with
+    the site's own sentences for that same answer (site_says), when the site prints any."""
+    return json.dumps({**result, "site_says": list(says)} if says else result, separators=(",", ":"))
 
 
 def _blocks(content: Any) -> List[Dict[str, Any]]:
@@ -115,6 +122,7 @@ async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
     import app.services.llm as LLM
     msgs: List[Dict[str, Any]] = _history(history) + [{"role": "user", "content": said}]
     outputs: List[Mapping[str, Any]] = []
+    said: List[str] = []   # Sasha 434 · the site's sentences for this turn's reads — what she may say of what isn't measured
     unread, text = False, ""
     for _ in range(MAX_STEPS):
         r = await asyncio.wait_for(LLM.client.messages.create(model=MODEL, max_tokens=400, system=prompt(lang), tools=[TOOL],
@@ -126,10 +134,13 @@ async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
         msgs.append({"role": "assistant", "content": _blocks(r.content)})
         results = []
         for u in uses:
-            got = await R.read(u.input if isinstance(u.input, Mapping) else {})   # Sasha 432 · the named place, read by name
+            args = u.input if isinstance(u.input, Mapping) else {}
+            got = await R.read(args)   # Sasha 432 · the named place, read by name
             if got["ok"]:
                 outputs.append(got["result"])
-                results.append({"type": "tool_result", "tool_use_id": u.id, "content": tool_content(got["result"])})
+                says = SAY.site_says(args, got["result"], lang)   # Sasha 434 · the site's sentences, from the same answer
+                said += says
+                results.append({"type": "tool_result", "tool_use_id": u.id, "content": tool_content(got["result"], says)})
             else:
                 unread = True
                 log.warning("[julia] reader not read: %s", got["why"])
@@ -137,7 +148,7 @@ async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
         msgs.append({"role": "user", "content": results})
     if unread:
         return {"say": UNREAD[lang], "rule": "unread"}
-    ok, rule = PC.check(text, outputs)
+    ok, rule = PC.check(text, outputs, said)
     if not (ok and text):
         log.warning("[julia] reply replaced by the post-check: %s", rule if text else "empty")
         return {"say": NO_MEASUREMENT[lang], "rule": rule if text else "empty"}

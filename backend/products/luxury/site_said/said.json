@@ -1,0 +1,15 @@
+{
+ "_": "Sasha 434 · THE SITE'S OWN SENTENCES for what has no figure (DESIGN §3.1 (c); Q86's count line). The ONE copy: lib/words.ts reads it, and Sasha vendors it, byte for byte, for Julia (Sasha-travel- backend/scripts/vendor_luxury_said.py), so she says what the site says. {n} is the reader's own count. The site renders en; Julia also speaks es.",
+ "unread": {"en": "I can't see the measurements right now.", "es": "Ahora mismo no puedo ver las mediciones."},
+ "empty": {"en": "Nothing measured here yet.", "es": "Aquí aún no hay nada medido."},
+ "count_line": {
+  "destinations": {
+   "one": {"en": "{n} more destination isn't measured yet.", "es": "{n} destino más aún no está medido."},
+   "other": {"en": "{n} more destinations aren't measured yet.", "es": "{n} destinos más aún no están medidos."}
+  },
+  "hotels": {
+   "one": {"en": "{n} more hotel here isn't measured yet.", "es": "{n} hotel más aquí aún no está medido."},
+   "other": {"en": "{n} more hotels here aren't measured yet.", "es": "{n} hoteles más aquí aún no están medidos."}
+  }
+ }
+}

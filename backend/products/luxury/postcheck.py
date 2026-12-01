@@ -190,15 +190,17 @@ _PRODUCT_WORDS = re.compile(r"\b(?:five|5)[- ]stars?\b|\bcinco\s+estrellas\b", r
 
 def _figures_only(text: str, names: Iterable[str]) -> str:
     """The reply with the reader's names and the product's own words taken out: what is left is what Julia asserts."""
-    t = _PRODUCT_WORDS.sub(" ", text)
+    t = _PRODUCT_WORDS.sub(" ", text.replace("\u2019", "'"))
     for n in sorted(names, key=len, reverse=True):
         if n:
             t = t.replace(n, " ")
     return t
 
 
-def check(reply: str, outputs: Iterable[Mapping[str, Any]]) -> Tuple[bool, str]:
-    """(True, "ok") when the reply may be spoken; else (False, the rule it broke). The reply's words are never logged."""
+def check(reply: str, outputs: Iterable[Mapping[str, Any]], said: Iterable[str] = ()) -> Tuple[bool, str]:
+    """(True, "ok") when the reply may be spoken; else (False, the rule it broke). The reply's words are never logged.
+    Sasha 434 · `said`: the site's own sentences for this turn's reads (said.site_says, from the same answers) — spoken word for word,
+    they assert only what the site prints (its count line holds the reader's own count); any other wording is checked like the rest."""
     text = reply or ""
     for rule, rx in REFUSED.items():
         if rx.search(text):
@@ -206,8 +208,9 @@ def check(reply: str, outputs: Iterable[Mapping[str, Any]]) -> Tuple[bool, str]:
     if MONEY.search(text):
         return False, "amount"
     s = support(outputs)
+    site_said = said
     said = text
-    text = _figures_only(said, s["names"])
+    text = _figures_only(said, s["names"] | {str(x) for x in site_said if x})
     found: List[Tuple[Optional[int], int]] = digit_numbers(text) + [(v, e) for v, e in word_numbers(text)]
     for v, _ in found:
         if v is None or v not in s["nums"]:

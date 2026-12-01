@@ -93,11 +93,8 @@ async def _agapi(op: str, body: dict, approval: Optional[str] = None) -> Dict[st
     url, key = await AR.client_for("subscriptions")   # Sasha 249 · ONE ROUTE (the copied URL/key block is gone)
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the subscription radar isn't switched on yet"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": "s2sub_" + secrets.token_hex(12)}
-    if approval:
-        h["AgAPI-Approval-Id"] = approval
     # Sasha 260 · reading a mailbox's receipts takes AgAPI longer than any other call (READ_TIMEOUT_S); Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
-    return await AR.post(url, key, op, body, h, READ_TIMEOUT_S if body.get("emails") else CALL_TIMEOUT_S)
+    return await AR.post(url, key, op, body, READ_TIMEOUT_S if body.get("emails") else CALL_TIMEOUT_S, approval=approval)
 
 
 CALL: Callable[..., Awaitable[Dict[str, Any]]] = _agapi   # tests replace it

@@ -136,7 +136,8 @@ class Ratchet(unittest.TestCase):
                     hits.append(f"{f.name}: {why}")
         self.assertEqual(hits, [])
         self.assertNotIn('return "booked"', (BS / "groups.py").read_text().split("def status_of")[1].split("def _transport")[0])
-        self.assertIn('"Idempotency-Key": idem or "s334_"', gb)                               # a random key only where no act is sent
+        self.assertIn("approval=approval, idempotency_key=idem)", gb)                         # Sasha 427 · the act's ONE key, built into the request by the package
+        self.assertNotRegex(gb, r'"s3\d\d_[a-z_]*" \+ secrets', "an invented key: a read carries none, an act carries its own (CR 238)")
         self.assertIn("raise ValueError(f\"{op} needs its idempotency key (act_key)\")", gb)
         for f in ("agapi/v0.py", "booking_signer/group_outcome.py"):                            # "nothing booked" only from the record
             self.assertNotIn("Nothing is booked yet.", (ROOT / "backend" / f).read_text(), f)

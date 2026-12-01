@@ -242,17 +242,33 @@ def _hold_key(url: str, key: str) -> str:
     return url + "|" + hashlib.sha256((key or "").encode()).hexdigest()[:12]
 
 
-async def post(url: str, key: str, op: str, body: dict, headers: Dict[str, str], timeout: float) -> Dict:
+async def post(url: str, key: str, op: str, body: dict, timeout: float, *, approval: Optional[str] = None,
+               idempotency_key: Optional[str] = None, guest_token: Optional[str] = None) -> Dict:
     """Sasha 261 · THE ONE TRANSPORT every family's client sends through: AgAPI's envelope, or the transport's own (timeout /
     unreachable). An AgAPI outage (402/429, a timeout, unreachable) is noted once here — on the tool call in progress, and the
-    founder told (agapi_health) — so every surface and family says it the same way."""
-    import json
+    founder told (agapi_health) — so every surface and family says it the same way.
+
+    Sasha 427 · CR 238: the request is BUILT by the contract package (kanoe_contract.build_request) from the operation's own rules —
+    its path, AgAPI-Version, AgAPI-Request-Id, an act's Idempotency-Key, the Approval header. A caller writes no header: it gives the
+    facts only it has (the end user's `approval`, an act's own retry key `idempotency_key`, the guest's token) and the package says how
+    they travel. An operation the package can't build (not in the contract, not built yet, an act needing an Approval it wasn't given) is
+    never sent."""
     import time
     import httpx
     from agapi import agapi_health as AH
     t0, status, version = time.perf_counter(), None, None
+    import kanoe_contract as KC
+    try:
+        req = KC.build_request(op, body, idempotency_key=idempotency_key, approval_id=approval)
+    except ValueError as e:   # the package refused to build it: nothing is sent, and the caller hears the contract's own code
+        r = KC.RULES.get(op) or {}
+        code = "approval_required" if r and not r.get("built_in") and r.get("requires_approval") and not approval else "unknown_operation"
+        return {"ok": False, "error": {"code": code, "message": f"{e}; not sent"}}
+    headers = {"Authorization": f"Bearer {key}", **req["headers"]}
     if _LANE.get():   # Sasha 287 · a test run's lane, said on every call
-        headers = {**headers, "AgAPI-Lane": _LANE.get()}
+        headers["AgAPI-Lane"] = _LANE.get()
+    if guest_token:   # Sasha's own guest token (via_agapi), carried beside the contract's headers
+        headers["X-Sasha-Guest-Token"] = guest_token
     held = _WAIT.get(_hold_key(url, key), 0) - time.time()
     if held > 0:   # Sasha 325 · AgAPI said "slow down" (429, Retry-After): nothing is sent to that key until it has passed — AgAPI's own
         # client contract ("wait retry_after_s, then retry"), never a limit of Sasha's. A refused call counts toward AgAPI's minute too:
@@ -260,7 +276,7 @@ async def post(url: str, key: str, op: str, body: dict, headers: Dict[str, str],
         return {"ok": False, "error": {"code": "rate_limited", "message": "AgAPI asked Sasha to wait; not sent", "details": {"retry_after_s": int(held) + 1, "held": True}}}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(timeout)) as c:
-            r = await c.post(f"{url}/v1/{op}", headers=headers, content=json.dumps(body))
+            r = await c.post(url.rstrip("/") + req["path"], headers=headers, content=req["body"].encode("utf-8"))
         status = r.status_code
         try:   # Sasha 275 · which AgAPI served it, when it says — read apart, so it can never change the answer
             hv = getattr(r, "headers", None) or {}

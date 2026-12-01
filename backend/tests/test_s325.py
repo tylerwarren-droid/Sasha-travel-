@@ -246,7 +246,7 @@ class AgapisRetryAfter(unittest.TestCase):
         self.addCleanup(AR._WAIT.clear)
         with mock.patch.object(httpx, "AsyncClient", C), mock.patch.object(AH, "note", mock.AsyncMock()), \
                 mock.patch.object(AR, "time", create=True), mock.patch("time.time", lambda: t[0]):
-            post = lambda: asyncio.run(AR.post("https://agapi.test", "k", "venue.bookings", {}, {}, 5.0))   # noqa: E731
+            post = lambda: asyncio.run(AR.post("https://agapi.test", "k", "venue.bookings", {}, 5.0))   # noqa: E731
             self.assertEqual(post()["error"]["code"], "rate_limited")
             held = post()
             self.assertEqual((len(sent), held["error"]["details"]["held"]), (1, True))   # not sent: AgAPI asked to wait

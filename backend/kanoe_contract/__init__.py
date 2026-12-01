@@ -1,15 +1,17 @@
 """GENERATED from AgAPI's spec/ by tools/contract/generate.py (CR 186) — DO NOT EDIT. Change spec/, regenerate, bump the release.
-kanoe_contract 1.104.0 · AgAPI 1.104.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
+kanoe_contract 1.123.0 · AgAPI 1.123.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, TypedDict, Union  # noqa: F401
 
-CONTRACT_VERSION = "1.104.0"
+CONTRACT_VERSION = "1.123.0"
 
 
 class OP:
     """Every AgAPI operation name."""
     ACCESS_GET = "access.get"
+    ACCESS_TEAM_SESSION = "access.team_session"
+    ACCESS_TEAM_SIGNIN = "access.team_signin"
     ACTIVITIES_SUGGEST = "activities.suggest"
     ACTIVITIES_VERIFY = "activities.verify"
     ACTIVITY_LIST = "activity.list"
@@ -43,6 +45,8 @@ class OP:
     ENTRY_PREPARE = "entry.prepare"
     EVIDENCE_GET = "evidence.get"
     EVIDENCE_VERIFY = "evidence.verify"
+    FACTS_ANSWER = "facts.answer"
+    FACTS_DUE = "facts.due"
     GROUP_BOOK = "group.book"
     GROUP_BOOKINGS = "group.bookings"
     GROUP_CANCEL = "group.cancel"
@@ -52,6 +56,7 @@ class OP:
     KEEP_LIST = "keep.list"
     KEEP_PUT = "keep.put"
     KEEP_USE = "keep.use"
+    LEDGER_COMMISSION = "ledger.commission"
     MAGELLAN_READ_SITE = "magellan.read_site"
     MESSAGES_AD_CASES = "messages.ad_cases"
     MESSAGES_REPLIES = "messages.replies"
@@ -82,6 +87,7 @@ class OP:
     REGISTRY_WAVE_RESUME = "registry.wave_resume"
     REGISTRY_WAVE_RUN = "registry.wave_run"
     REGISTRY_WAVE_STATUS = "registry.wave_status"
+    REMINDERS_SEND = "reminders.send"
     SANDBOX_AD_CASE = "sandbox.ad_case"
     SANDBOX_AD_OPEN_CASE = "sandbox.ad_open_case"
     SANDBOX_LINK_PROOF = "sandbox.link_proof"
@@ -93,6 +99,8 @@ class OP:
     SANDBOX_SIMULATE_REPLY = "sandbox.simulate_reply"
     SANDBOX_WA_TEMPLATE = "sandbox.wa_template"
     SOURCES_GET = "sources.get"
+    STAYS_CHECK = "stays.check"
+    STAYS_MANAGE = "stays.manage"
     STAYS_RECHECK = "stays.recheck"
     SUBSCRIPTIONS_CANCEL = "subscriptions.cancel"
     SUBSCRIPTIONS_CANCEL_PLAN = "subscriptions.cancel_plan"
@@ -105,6 +113,7 @@ class OP:
     TRIP_HOLD = "trip.hold"
     TRIP_PLAN = "trip.plan"
     TRIP_PLAN_GET = "trip.plan_get"
+    TRIPS_OPEN_GUEST = "trips.open_guest"
     USAGE_GET = "usage.get"
     USERS_CONFIRM_WHATSAPP = "users.confirm_whatsapp"
     USERS_LINK_WHATSAPP = "users.link_whatsapp"
@@ -158,8 +167,10 @@ class ERR:
     NO_EXPLICIT_YES = "no_explicit_yes"
     NOT_CANCELLABLE = "not_cancellable"
     NOT_FOUND = "not_found"
+    NOT_PERMITTED = "not_permitted"
     OUTCOME_UNKNOWN = "outcome_unknown"
     RATE_LIMITED = "rate_limited"
+    SEAT_UNAVAILABLE = "seat_unavailable"
     TRAVELLERS_MISSING = "travellers_missing"
     UNAUTHENTICATED = "unauthenticated"
     UNKNOWN_OPERATION = "unknown_operation"
@@ -198,8 +209,206 @@ class DOOR:
     SET_PHONE = "set_phone"
 
 
-OPERATIONS = frozenset(['access.get', 'activities.suggest', 'activities.verify', 'activity.list', 'acts.status', 'approvals.in_app_tap', 'approvals.mandate', 'approvals.request', 'approvals.status', 'calendar.add_event', 'cards.accident_notify', 'cards.accident_photo', 'cards.accident_start', 'cards.accident_step', 'cards.ask', 'cards.claim_attach', 'cards.claim_file', 'cards.claim_simulate_reply', 'cards.claim_start', 'cards.claim_status', 'cards.intake', 'cards.mine', 'cards.moment', 'cards.moment_settings', 'cards.products', 'cards.rental_cover', 'cards.rental_dispute', 'cards.terms', 'cards.which', 'dive.onboard', 'entry.check', 'entry.prepare', 'evidence.get', 'evidence.verify', 'group.book', 'group.bookings', 'group.cancel', 'group.swap', 'keep.activity', 'keep.delete', 'keep.list', 'keep.put', 'keep.use', 'magellan.read_site', 'messages.ad_cases', 'messages.replies', 'messages.send_email', 'messages.send_whatsapp', 'messages.typing', 'messages.whatsapp_inbound', 'messages.whatsapp_switch', 'money.bag_check', 'money.bag_claim', 'money.claim_simulate_reply', 'money.claim_status', 'money.flight_check', 'money.flight_claim', 'offseason.deltas', 'outcomes.list', 'outcomes.mark_test', 'outcomes.record', 'outcomes.report', 'outcomes.update', 'registry.change_list', 'registry.countries', 'registry.documents', 'registry.get', 'registry.obtain_plan', 'registry.row_results', 'registry.verify', 'registry.wave_resume', 'registry.wave_run', 'registry.wave_status', 'sandbox.ad_case', 'sandbox.ad_open_case', 'sandbox.link_proof', 'sandbox.messages', 'sandbox.platform_prepare', 'sandbox.platform_walk', 'sandbox.simulate_approval', 'sandbox.simulate_call', 'sandbox.simulate_reply', 'sandbox.wa_template', 'sources.get', 'stays.recheck', 'subscriptions.cancel', 'subscriptions.cancel_plan', 'subscriptions.find', 'travel.find_flights', 'travel.find_stays', 'trip.cancel', 'trip.check', 'trip.complete', 'trip.hold', 'trip.plan', 'trip.plan_get', 'usage.get', 'users.confirm_whatsapp', 'users.link_whatsapp', 'users.register', 'users.verify_destination', 'venue.booking_status', 'venue.bookings', 'venue.call_again', 'venue.call_attempt', 'venue.cancel_booking', 'venue.change_booking', 'venue.confirmation', 'venue.discover', 'venue.handed_over', 'venue.manage_options', 'venue.person_report', 'venue.prepare_booking', 'venue.profile', 'venue.recognition', 'venue.submit_booking', 'venue.unhandled', 'venues.find_venues', 'webhooks.register', 'webhooks.revoke'])
-ERROR_CODES = frozenset(['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'destination_code_expired', 'destination_code_invalid', 'email_needed', 'forbidden', 'hold_expired', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'internal', 'invalid_input', 'invalid_request', 'mobile_needed', 'mode_not_available', 'no_explicit_yes', 'not_cancellable', 'not_found', 'outcome_unknown', 'rate_limited', 'travellers_missing', 'unauthenticated', 'unknown_operation', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable', 'version_unsupported', 'webhook_limit_reached', 'webhook_url_refused'])
+AGAPI_VERSION = "1.3"   # CR 238 · the PROTOCOL version (spec/v1's own `version`), not this package's release
+AGAPI_SERVED = ('1.3', '1.2', '1.1', '1.0')
+# CR 238 · every rule a caller needs, from each operation's own published entry (KANOE 29 Nov 11:57).
+# cls 'read' → no Idempotency-Key is needed; 'act' → one is required.
+RULES: Dict[str, Dict[str, Any]] = {
+    'access.get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'access.team_session': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'not_permitted', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': 'CR 236'},
+    'access.team_signin': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': 'CR 236'},
+    'activities.suggest': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'activities.verify': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'activity.list': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'acts.status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found', 'upstream_failed', 'upstream_rate_limited', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'approvals.in_app_tap': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_untrusted_origin', 'approval_void', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'approvals.mandate': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'free', 'agent': 'austen', 'errors': ['approval_untrusted_origin', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'approvals.request': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_expired', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'not_found'], 'built_in': None},
+    'approvals.status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'calendar.add_event': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'cards.accident_notify': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'cards.accident_photo': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.accident_start': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.accident_step': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.ask': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.claim_attach': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'read', 'agent': 'austen', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.claim_file': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'cards.claim_simulate_reply': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'mode_not_available', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.claim_start': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': [201, 200], 'cost_class': 'search', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.claim_status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.intake': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': [201, 200], 'cost_class': 'search', 'agent': 'austen', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_unreachable'], 'built_in': None},
+    'cards.mine': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.moment': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.moment_settings': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.products': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.rental_cover': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'cards.rental_dispute': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'cards.terms': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'cards.which': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'dive.onboard': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'site_read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'entry.check': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'entry.prepare': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'evidence.get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['not_found'], 'built_in': None},
+    'evidence.verify': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input'], 'built_in': None},
+    'facts.answer': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'facts.due': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': None},
+    'group.book': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'email_needed', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'mobile_needed', 'mode_not_available', 'not_found', 'outcome_unknown', 'rate_limited', 'travellers_missing', 'unauthenticated', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'group.bookings': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'group.cancel': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'mode_not_available', 'not_cancellable', 'not_found', 'outcome_unknown', 'rate_limited', 'unauthenticated', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'group.swap': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'email_needed', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'mobile_needed', 'mode_not_available', 'not_cancellable', 'not_found', 'outcome_unknown', 'rate_limited', 'travellers_missing', 'unauthenticated', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'keep.activity': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'keep.delete': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['idempotency_key_required', 'invalid_input', 'not_found', 'upstream_unreachable'], 'built_in': None},
+    'keep.list': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'keep.put': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': [201, 200], 'cost_class': 'free', 'agent': 'austen', 'errors': ['idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'upstream_unreachable'], 'built_in': None},
+    'keep.use': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['already_completed', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'not_found', 'upstream_unreachable'], 'built_in': None},
+    'ledger.commission': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_permitted', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'magellan.read_site': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'site_read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'messages.ad_cases': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_failed'], 'built_in': None},
+    'messages.replies': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['invalid_input', 'not_found'], 'built_in': None},
+    'messages.send_email': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'outcome_unknown', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'messages.send_whatsapp': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'outcome_unknown', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'messages.typing': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'messages.whatsapp_inbound': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'messages.whatsapp_switch': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'idempotency_key_required', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'money.bag_check': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'money.bag_claim': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'money.claim_simulate_reply': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'money.claim_status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'money.flight_check': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'money.flight_claim': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'offseason.deltas': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': None},
+    'outcomes.list': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'outcomes.mark_test': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'outcomes.record': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'outcomes.report': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'outcomes.update': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['already_completed', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.change_list': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.countries': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.documents': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.obtain_plan': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.row_results': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.verify': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'registry.wave_resume': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.wave_run': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'registry.wave_status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'reminders.send': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['already_completed', 'forbidden', 'idempotency_key_required', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': 'CR 225'},
+    'sandbox.ad_case': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.ad_open_case': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.link_proof': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.messages': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['mode_not_available'], 'built_in': None},
+    'sandbox.platform_prepare': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.platform_walk': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.simulate_approval': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'free', 'agent': 'austen', 'errors': ['approval_expired', 'approval_same_turn', 'idempotency_key_required', 'mode_not_available', 'no_explicit_yes', 'not_found'], 'built_in': None},
+    'sandbox.simulate_call': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sandbox.simulate_reply': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['invalid_input', 'mode_not_available'], 'built_in': None},
+    'sandbox.wa_template': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'sources.get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'stays.check': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'not_found', 'rate_limited', 'seat_unavailable', 'unauthenticated', 'unknown_operation'], 'built_in': 'CR 230'},
+    'stays.manage': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': 'CR 230'},
+    'stays.recheck': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'mode_not_available', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_rate_limited', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'subscriptions.cancel': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'subscriptions.cancel_plan': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'site_read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None},
+    'subscriptions.find': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'mode_not_available', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_unreachable'], 'built_in': None},
+    'travel.find_flights': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['invalid_input', 'upstream_failed', 'upstream_rate_limited', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'travel.find_stays': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['invalid_input', 'upstream_failed', 'upstream_rate_limited', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'trip.cancel': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_cancellable', 'outcome_unknown', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'trip.check': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'trip.complete': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': 201, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'hold_expired', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'outcome_unknown', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'trip.hold': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'act_prepare', 'agent': 'austen', 'errors': ['already_completed', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'travellers_missing', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'trip.plan': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_failed'], 'built_in': None},
+    'trip.plan_get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'trips.open_guest': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'idempotency_key_required', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation', 'upstream_unreachable'], 'built_in': 'CR 230'},
+    'usage.get': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'pacioli', 'errors': ['invalid_input'], 'built_in': None},
+    'users.confirm_whatsapp': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['approval_untrusted_origin', 'destination_code_invalid', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'users.link_whatsapp': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'users.register': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': [201, 200], 'cost_class': 'free', 'agent': 'austen', 'errors': ['idempotency_conflict', 'idempotency_key_required', 'invalid_input', 'upstream_refused'], 'built_in': None},
+    'users.verify_destination': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['destination_code_expired', 'destination_code_invalid', 'idempotency_key_required', 'invalid_input', 'not_found', 'rate_limited'], 'built_in': None},
+    'venue.booking_status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.bookings': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.call_again': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['already_completed', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.call_attempt': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['already_completed', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.cancel_booking': {'cls': 'act', 'idempotent': False, 'requires_approval': True, 'status_ok': 200, 'cost_class': 'message', 'agent': 'austen', 'errors': ['approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.change_booking': {'cls': 'act', 'idempotent': False, 'requires_approval': True, 'status_ok': 200, 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.confirmation': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.discover': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'venue.handed_over': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['already_completed', 'forbidden', 'idempotency_key_required', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.manage_options': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.person_report': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['already_completed', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.prepare_booking': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'site_read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'venue.profile': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'site_read', 'agent': 'magellan', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'upstream_unreachable'], 'built_in': None},
+    'venue.recognition': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venue.submit_booking': {'cls': 'act', 'idempotent': False, 'requires_approval': True, 'status_ok': 200, 'cost_class': 'act', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'forbidden', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_refused'], 'built_in': None},
+    'venue.unhandled': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None},
+    'venues.find_venues': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'search', 'agent': 'magellan', 'errors': ['invalid_input', 'upstream_failed', 'upstream_rate_limited', 'upstream_timeout', 'upstream_unreachable'], 'built_in': None},
+    'webhooks.register': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 201, 'cost_class': 'free', 'agent': 'austen', 'errors': ['idempotency_conflict', 'idempotency_key_required', 'invalid_input', 'webhook_limit_reached', 'webhook_url_refused'], 'built_in': None},
+    'webhooks.revoke': {'cls': 'act', 'idempotent': True, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['idempotency_key_required', 'not_found'], 'built_in': None},
+}
+
+
+def rules(name: str) -> Dict[str, Any]:
+    """One operation's published rules. KeyError-free: an unknown name is a programming error, said as one."""
+    try:
+        return RULES[name]
+    except KeyError:
+        raise ValueError(f"{name} is not an operation in this contract")
+
+
+def build_request(name: str, input: Any, *, idempotency_key: str = None, request_id: str = None,
+                  approval_id: str = None, version: str = None) -> Dict[str, Any]:
+    """CR 238 · THE ONE request builder: {"path", "headers", "body", "transport"}, from the operation's own rules.
+
+    An ACT is given an Idempotency-Key (the caller's own if it has one — reminders.send's key IS the reminder id);
+    a READ is given none, and is served without one. Pure: no environment, no network, no clock.
+    """
+    import json as _json
+    import secrets as _secrets
+    r = rules(name)
+    if r.get("built_in"):
+        raise ValueError(f"{name} is published but not built yet ({r['built_in']}): it answers unknown_operation")
+    if r["requires_approval"] and not approval_id:
+        raise ValueError(f"{name} needs the end user's Approval (AgAPI-Approval-Id)")
+    _A32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    def _tok(n: int) -> str:
+        return "".join(_A32[b & 31] for b in _secrets.token_bytes(n))
+    transport: Dict[str, Any] = {"agapi": version or AGAPI_VERSION, "operation": name,
+                                 "request_id": request_id or ("req_" + _tok(26)), "input": input}
+    key = idempotency_key or (("".join(c for c in name if c.isalpha())[:8] + "_" + _tok(22)) if r["cls"] == "act" else None)
+    if key:
+        transport["idempotency_key"] = key
+    headers = {"AgAPI-Version": str(transport["agapi"]), "AgAPI-Request-Id": str(transport["request_id"]),
+               "Content-Type": "application/json"}
+    if key:
+        headers["Idempotency-Key"] = str(key)
+    if approval_id:
+        headers["AgAPI-Approval-Id"] = approval_id
+    return {"path": "/v1/" + name, "headers": headers, "body": _json.dumps(input, ensure_ascii=False), "transport": transport}
+
+
+def call_sync(name: str, input: Any, *, url: str, key: str, timeout_s: float = 10.0, **kw) -> Dict[str, Any]:
+    """The convenience caller, on the standard library only → the envelope as it came back.
+
+    ⚠ An async service (Sasha posts through ONE transport, agapi.agapi_route.post) uses build_request and its own
+    client — the headers are the contract's either way, which is the whole point.
+    """
+    import json as _json
+    import urllib.error as _ue
+    import urllib.request as _ur
+    req = build_request(name, input, **kw)
+    r = _ur.Request(url.rstrip("/") + req["path"], data=req["body"].encode(),
+                    headers={"Authorization": "Bearer " + key, **req["headers"]}, method="POST")
+    try:
+        with _ur.urlopen(req_obj := r, timeout=timeout_s) as resp:   # noqa: F841
+            return _json.loads(resp.read().decode())
+    except _ue.HTTPError as e:                                        # an AgAPI refusal is still the envelope
+        try:
+            return _json.loads(e.read().decode())
+        except Exception:
+            return {"ok": False, "error": {"code": f"http_{e.code}", "message": "the answer was not the contract's envelope"}}
+
+
+OPERATIONS = frozenset(['access.get', 'access.team_session', 'access.team_signin', 'activities.suggest', 'activities.verify', 'activity.list', 'acts.status', 'approvals.in_app_tap', 'approvals.mandate', 'approvals.request', 'approvals.status', 'calendar.add_event', 'cards.accident_notify', 'cards.accident_photo', 'cards.accident_start', 'cards.accident_step', 'cards.ask', 'cards.claim_attach', 'cards.claim_file', 'cards.claim_simulate_reply', 'cards.claim_start', 'cards.claim_status', 'cards.intake', 'cards.mine', 'cards.moment', 'cards.moment_settings', 'cards.products', 'cards.rental_cover', 'cards.rental_dispute', 'cards.terms', 'cards.which', 'dive.onboard', 'entry.check', 'entry.prepare', 'evidence.get', 'evidence.verify', 'facts.answer', 'facts.due', 'group.book', 'group.bookings', 'group.cancel', 'group.swap', 'keep.activity', 'keep.delete', 'keep.list', 'keep.put', 'keep.use', 'ledger.commission', 'magellan.read_site', 'messages.ad_cases', 'messages.replies', 'messages.send_email', 'messages.send_whatsapp', 'messages.typing', 'messages.whatsapp_inbound', 'messages.whatsapp_switch', 'money.bag_check', 'money.bag_claim', 'money.claim_simulate_reply', 'money.claim_status', 'money.flight_check', 'money.flight_claim', 'offseason.deltas', 'outcomes.list', 'outcomes.mark_test', 'outcomes.record', 'outcomes.report', 'outcomes.update', 'registry.change_list', 'registry.countries', 'registry.documents', 'registry.get', 'registry.obtain_plan', 'registry.row_results', 'registry.verify', 'registry.wave_resume', 'registry.wave_run', 'registry.wave_status', 'reminders.send', 'sandbox.ad_case', 'sandbox.ad_open_case', 'sandbox.link_proof', 'sandbox.messages', 'sandbox.platform_prepare', 'sandbox.platform_walk', 'sandbox.simulate_approval', 'sandbox.simulate_call', 'sandbox.simulate_reply', 'sandbox.wa_template', 'sources.get', 'stays.check', 'stays.manage', 'stays.recheck', 'subscriptions.cancel', 'subscriptions.cancel_plan', 'subscriptions.find', 'travel.find_flights', 'travel.find_stays', 'trip.cancel', 'trip.check', 'trip.complete', 'trip.hold', 'trip.plan', 'trip.plan_get', 'trips.open_guest', 'usage.get', 'users.confirm_whatsapp', 'users.link_whatsapp', 'users.register', 'users.verify_destination', 'venue.booking_status', 'venue.bookings', 'venue.call_again', 'venue.call_attempt', 'venue.cancel_booking', 'venue.change_booking', 'venue.confirmation', 'venue.discover', 'venue.handed_over', 'venue.manage_options', 'venue.person_report', 'venue.prepare_booking', 'venue.profile', 'venue.recognition', 'venue.submit_booking', 'venue.unhandled', 'venues.find_venues', 'webhooks.register', 'webhooks.revoke'])
+ERROR_CODES = frozenset(['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'destination_code_expired', 'destination_code_invalid', 'email_needed', 'forbidden', 'hold_expired', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'internal', 'invalid_input', 'invalid_request', 'mobile_needed', 'mode_not_available', 'no_explicit_yes', 'not_cancellable', 'not_found', 'not_permitted', 'outcome_unknown', 'rate_limited', 'seat_unavailable', 'travellers_missing', 'unauthenticated', 'unknown_operation', 'upstream_failed', 'upstream_rate_limited', 'upstream_refused', 'upstream_timeout', 'upstream_unreachable', 'version_unsupported', 'webhook_limit_reached', 'webhook_url_refused'])
 DOOR_KINDS = frozenset(['actions', 'add_evidence', 'add_party', 'cancel_order', 'case_events', 'case_list', 'case_status', 'conversation_role', 'interview', 'interview_declined', 'interview_due', 'interview_offer', 'interview_sent', 'interview_transcript', 'message', 'next_steps', 'questionnaire', 'questionnaire_offer', 'report', 'set_contact', 'set_phone'])
 DOOR_ANSWERS: Dict[str, frozenset] = {
     'actions': frozenset(['actions', 'case_id', 'detail', 'error', 'intent', 'intent_why', 'lines', 'parts', 'reply']),
@@ -304,6 +513,18 @@ AccessGetIn = TypedDict('AccessGetIn', {"end_user": str}, total=False)
 
 # access.get — output
 AccessGetOut = TypedDict('AccessGetOut', {"mode": Union[str, bool, int, None], "calls": Union[str, bool, int, None], "real_venue_sends": Union[str, bool, int, None], "mailbox": Union[str, bool, int, None], "demo": Union[str, bool, int, None], "founder": Union[str, bool, int, None], "real_money": Union[str, bool, int, None], "version": Union[str, bool, int, None], "source": Union[str, bool, int, None], "platform_submit": Literal['off', 'beta'], "mailboxes": Any}, total=False)
+
+# access.team_session — input
+AccessTeamSessionIn = TypedDict('AccessTeamSessionIn', {"token": str}, total=False)
+
+# access.team_session — output
+AccessTeamSessionOut = TypedDict('AccessTeamSessionOut', {"session": str, "expires_at": str}, total=False)
+
+# access.team_signin — input
+AccessTeamSigninIn = TypedDict('AccessTeamSigninIn', {"email": str}, total=False)
+
+# access.team_signin — output
+AccessTeamSigninOut = TypedDict('AccessTeamSigninOut', {"sent": Literal['if_team']}, total=False)
 
 # activities.suggest — input
 ActivitiesSuggestIn = TypedDict('ActivitiesSuggestIn', {"city": str, "country": str, "dates": Dict[str, Any], "interests": List[str], "party": int, "near": str, "limit": int}, total=False)
@@ -503,6 +724,18 @@ EvidenceVerifyIn = TypedDict('EvidenceVerifyIn', {"evidence": Dict[str, Any]}, t
 # evidence.verify — output
 EvidenceVerifyOut = TypedDict('EvidenceVerifyOut', {"valid": bool, "recomputed_body_sha256": str, "reason": str}, total=False)
 
+# facts.answer — input
+FactsAnswerIn = TypedDict('FactsAnswerIn', {"trip_ref": str, "question": Literal['of_item', 'cost_to_change'], "item_ref": str, "at": Union[str, None], "change": Literal['cancel', 'change', None]}, total=False)
+
+# facts.answer — output
+FactsAnswerOut = TypedDict('FactsAnswerOut', {"trip_ref": str, "item_ref": str, "question": Literal['of_item', 'cost_to_change'], "as_of": str, "facts": List[Dict[str, Any]], "change": Literal['cancel', 'change', None], "cost": Union[None, Dict[str, Any]]}, total=False)
+
+# facts.due — input
+FactsDueIn = TypedDict('FactsDueIn', {"from": str, "to": str}, total=False)
+
+# facts.due — output
+FactsDueOut = TypedDict('FactsDueOut', {"as_of": str, "items": List[Dict[str, Any]]}, total=False)
+
 # group.book — input
 GroupBookIn = TypedDict('GroupBookIn', {"movement_id": str, "mandate_id": str, "end_user": str, "worker": Dict[str, Any], "items": List[Dict[str, Any]], "replaces": str}, total=False)
 
@@ -556,6 +789,12 @@ KeepUseIn = TypedDict('KeepUseIn', {"end_user": str, "item_id": str, "purpose": 
 
 # keep.use — output
 KeepUseOut = TypedDict('KeepUseOut', {"state": Literal['ready', 'needs_yes', 'sent_to_phone'], "masked": str, "fill_token": str, "tier": Literal['free', 'yes', 'read_back'], "line": str, "read_back": Dict[str, Any], "channel": str, "expires_at": str}, total=False)
+
+# ledger.commission — input
+LedgerCommissionIn = TypedDict('LedgerCommissionIn', {"session": str, "item_ref": Union[str, None], "month": Union[str, None]}, total=False)
+
+# ledger.commission — output
+LedgerCommissionOut = TypedDict('LedgerCommissionOut', {"as_of": str, "month": Union[str, None], "team_person": str, "stays": List[Dict[str, Any]]}, total=False)
 
 # magellan.read_site — input
 MagellanReadSiteIn = TypedDict('MagellanReadSiteIn', {"url": str, "purpose": Literal['operator', 'venue', 'registry', 'card_terms']}, total=False)
@@ -645,7 +884,16 @@ MoneyFlightClaimOut = TypedDict('MoneyFlightClaimOut', {"case_id": str, "state":
 OffseasonDeltasIn = TypedDict('OffseasonDeltasIn', {"level": Literal['destination', 'hotel', 'stay'], "destination_key": Union[str, None], "hotel_id": Union[str, None], "check_in": Union[str, None], "nights": Union[int, None]}, total=False)
 
 # offseason.deltas — output
-OffseasonDeltasOut = TypedDict('OffseasonDeltasOut', {"level": Literal['destination', 'hotel', 'stay'], "as_of": str, "items": List[Dict[str, Any]]}, total=False)
+OffseasonDeltasItemWindowsHigh = TypedDict('OffseasonDeltasItemWindowsHigh', {"label": str, "from": str, "to": str}, total=False)
+OffseasonDeltasItemWindowsLow = TypedDict('OffseasonDeltasItemWindowsLow', {"label": str, "from": str, "to": str}, total=False)
+OffseasonDeltasItemWindows = TypedDict('OffseasonDeltasItemWindows', {"high": OffseasonDeltasItemWindowsHigh, "low": OffseasonDeltasItemWindowsLow}, total=False)
+OffseasonDeltasItemStay = TypedDict('OffseasonDeltasItemStay', {"room_name": str, "board": str, "refundable": Literal['yes', 'no'], "nights": int, "check_in_weekday": str, "adults": int, "children": int, "rooms": int, "high_check_in": str, "low_check_in": str, "room_type_id": Union[str, None], "rate_plan_id": Union[str, None]}, total=False)
+OffseasonDeltasItemClosure = TypedDict('OffseasonDeltasItemClosure', {"window": Literal['high', 'low'], "season": bool, "dates_checked": List[str]}, total=False)
+OffseasonDeltasItemObservationIds = TypedDict('OffseasonDeltasItemObservationIds', {"high": List[str], "low": List[str]}, total=False)
+OffseasonDeltasItemMeasuredAt = TypedDict('OffseasonDeltasItemMeasuredAt', {"high": str, "low": str}, total=False)
+OffseasonDeltasItemFreshness = TypedDict('OffseasonDeltasItemFreshness', {"state": Literal['fresh', 'near_decay'], "age_days": int, "shown_until": str}, total=False)
+OffseasonDeltasItem = TypedDict('OffseasonDeltasItem', {"kind": Literal['gap', 'closure', 'not_recent', 'not_measured'], "destination_key": str, "destination_name": str, "hotel_id": Union[str, None], "hotel_name": Union[str, None], "windows": Union[None, OffseasonDeltasItemWindows], "gap_percent": Union[int, None], "gap_basis": Literal['median_of_hotels', 'same_room', None], "hotels_counted": Union[int, None], "hotels_closed": Union[int, None], "stay": Union[None, OffseasonDeltasItemStay], "closure": Union[None, OffseasonDeltasItemClosure], "observation_ids": Union[None, OffseasonDeltasItemObservationIds], "measured_at": Union[None, OffseasonDeltasItemMeasuredAt], "freshness": Union[None, OffseasonDeltasItemFreshness], "last_measured_at": Union[str, None]}, total=False)
+OffseasonDeltasOut = TypedDict('OffseasonDeltasOut', {"level": Literal['destination', 'hotel', 'stay'], "as_of": str, "items": List[OffseasonDeltasItem]}, total=False)
 
 # outcomes.list — input
 OutcomesListIn = TypedDict('OutcomesListIn', {"from": str, "to": str, "limit": int}, total=False)
@@ -737,6 +985,12 @@ RegistryWaveStatusIn = TypedDict('RegistryWaveStatusIn', {"job_id": str}, total=
 # registry.wave_status — output
 RegistryWaveStatusOut = TypedDict('RegistryWaveStatusOut', {"job_id": str, "state": str, "jurisdictions": List[str], "started_at": str, "finished_at": Union[str, None], "tasks": Dict[str, Any], "rows": Dict[str, Any], "pages": int, "failed": List[Dict[str, Any]], "max_parallel": int, "requeued": int}, total=False)
 
+# reminders.send — input
+RemindersSendIn = TypedDict('RemindersSendIn', {"reminder_id": str}, total=False)
+
+# reminders.send — output
+RemindersSendOut = TypedDict('RemindersSendOut', {"sent_at": str, "channel": str}, total=False)
+
 # sandbox.ad_case — input
 SandboxAdCaseIn = TypedDict('SandboxAdCaseIn', {"case_id": str, "email": str, "door_down_seconds": int, "withdraw_interview": Dict[str, Any]}, total=False)
 
@@ -803,6 +1057,18 @@ SourcesGetIn = TypedDict('SourcesGetIn', {"copy_id": str, "claim_id": str, "form
 # sources.get — output
 SourcesGetOut = TypedDict('SourcesGetOut', {"copy_id": str, "url": str, "expires_at": str, "sha256": str, "format": Literal['pdf', 'html'], "read_at": str, "source_url": str, "reader_kind": str, "role": str, "size": int, "pdf_available": Any, "rendering": Any}, total=False)
 
+# stays.check — input
+StaysCheckIn = TypedDict('StaysCheckIn', {"hotel_id": str, "check_in": str, "nights": int, "adults": int, "children": int, "rooms": int, "room_type_id": Union[str, None], "rate_plan_id": Union[str, None]}, total=False)
+
+# stays.check — output
+StaysCheckOut = TypedDict('StaysCheckOut', {"item_ref": str, "measured_at": str, "availability": Literal['available', 'sold_out', 'not_listed'], "rates": List[Dict[str, Any]], "recheck": Literal['same_or_lower', 'higher', 'gone', 'min_stay'], "min_stay_nights_read": Union[int, None], "compared_to": Union[None, Dict[str, Any]]}, total=False)
+
+# stays.manage — input
+StaysManageIn = TypedDict('StaysManageIn', {"manage_token": str}, total=False)
+
+# stays.manage — output
+StaysManageOut = TypedDict('StaysManageOut', {"item_ref": str, "act_id": str, "outcome": Dict[str, Any], "hotel_name": str, "stay": Dict[str, Any], "paid": Dict[str, Any], "facts": List[Dict[str, Any]], "cancel_cost": Union[None, Dict[str, Any]], "can_cancel": bool}, total=False)
+
 # stays.recheck — input
 StaysRecheckIn = TypedDict('StaysRecheckIn', {"stay_ref": str}, total=False)
 
@@ -861,7 +1127,7 @@ TripCompleteOut = TypedDict('TripCompleteOut', {"act_id": str, "intent_id": str,
 TripHoldIn = TypedDict('TripHoldIn', {"end_user": str, "items": List[Dict[str, Any]], "travellers": List[Dict[str, Any]], "irreversible": bool}, total=False)
 
 # trip.hold — output
-TripHoldOut = TypedDict('TripHoldOut', {"hold_id": str, "intent_id": str, "read_back": Dict[str, Any], "items": List[Dict[str, Any]], "total": Dict[str, Any], "expires_at": str}, total=False)
+TripHoldOut = TypedDict('TripHoldOut', {"hold_id": str, "intent_id": str, "read_back": Dict[str, Any], "items": List[Dict[str, Any]], "total": Dict[str, Any], "expires_at": str, "payment": Dict[str, Any]}, total=False)
 
 # trip.plan — input
 TripPlanIn = TypedDict('TripPlanIn', {"person": Dict[str, Any], "party": int, "rooms": int, "start": str, "arrive": Dict[str, Any], "depart": Dict[str, Any], "legs": List[Dict[str, Any]], "activity": Dict[str, Any], "stay": Dict[str, Any], "dining": Dict[str, Any], "transfer": Dict[str, Any], "ask": str}, total=False)
@@ -874,6 +1140,12 @@ TripPlanGetIn = TypedDict('TripPlanGetIn', {"trip_id": str}, total=False)
 
 # trip.plan_get — output
 TripPlanGetOut = TypedDict('TripPlanGetOut', {"trip_id": Union[str, None], "status": Literal['planning', 'ready', 'failed', 'interrupted', 'needs'], "days": List[Any], "pacioli": Dict[str, Any], "how_far": Dict[str, Any], "nothing_sent": bool, "say": str, "next": Dict[str, Any], "ask": str, "defaults_used": List[Any], "understood": Dict[str, Any], "bases": Any, "complete": Any, "limits": Any, "version": Any}, total=False)
+
+# trips.open_guest — input
+TripsOpenGuestIn = TypedDict('TripsOpenGuestIn', {"given_name": str, "family_name": str, "email": str, "phone": str, "item_ref": str}, total=False)
+
+# trips.open_guest — output
+TripsOpenGuestOut = TypedDict('TripsOpenGuestOut', {"trip_ref": str, "end_user": str}, total=False)
 
 # usage.get — input
 UsageGetIn = TypedDict('UsageGetIn', {"from": str, "to": str}, total=False)
@@ -1027,6 +1299,19 @@ REQUIRED: Dict[str, List[str]] = {
  "AccessGetOut": [
   "mode",
   "source"
+ ],
+ "AccessTeamSessionIn": [
+  "token"
+ ],
+ "AccessTeamSessionOut": [
+  "expires_at",
+  "session"
+ ],
+ "AccessTeamSigninIn": [
+  "email"
+ ],
+ "AccessTeamSigninOut": [
+  "sent"
  ],
  "ActivitiesSuggestIn": [
   "city",
@@ -1341,6 +1626,26 @@ REQUIRED: Dict[str, List[str]] = {
   "recomputed_body_sha256",
   "valid"
  ],
+ "FactsAnswerIn": [
+  "item_ref",
+  "question",
+  "trip_ref"
+ ],
+ "FactsAnswerOut": [
+  "as_of",
+  "facts",
+  "item_ref",
+  "question",
+  "trip_ref"
+ ],
+ "FactsDueIn": [
+  "from",
+  "to"
+ ],
+ "FactsDueOut": [
+  "as_of",
+  "items"
+ ],
  "GroupBookIn": [
   "end_user",
   "items",
@@ -1405,6 +1710,15 @@ REQUIRED: Dict[str, List[str]] = {
  "KeepUseOut": [
   "masked",
   "state"
+ ],
+ "LedgerCommissionIn": [
+  "session"
+ ],
+ "LedgerCommissionOut": [
+  "as_of",
+  "month",
+  "stays",
+  "team_person"
  ],
  "MagellanReadSiteIn": [
   "url"
@@ -1643,6 +1957,13 @@ REQUIRED: Dict[str, List[str]] = {
   "job_id"
  ],
  "RegistryWaveStatusOut": [],
+ "RemindersSendIn": [
+  "reminder_id"
+ ],
+ "RemindersSendOut": [
+  "channel",
+  "sent_at"
+ ],
  "SandboxAdCaseIn": [],
  "SandboxAdCaseOut": [
   "case_id",
@@ -1738,6 +2059,37 @@ REQUIRED: Dict[str, List[str]] = {
   "sha256",
   "source_url",
   "url"
+ ],
+ "StaysCheckIn": [
+  "adults",
+  "check_in",
+  "children",
+  "hotel_id",
+  "nights",
+  "rooms"
+ ],
+ "StaysCheckOut": [
+  "availability",
+  "compared_to",
+  "item_ref",
+  "measured_at",
+  "min_stay_nights_read",
+  "rates",
+  "recheck"
+ ],
+ "StaysManageIn": [
+  "manage_token"
+ ],
+ "StaysManageOut": [
+  "act_id",
+  "can_cancel",
+  "cancel_cost",
+  "facts",
+  "hotel_name",
+  "item_ref",
+  "outcome",
+  "paid",
+  "stay"
  ],
  "StaysRecheckIn": [
   "stay_ref"
@@ -1851,6 +2203,17 @@ REQUIRED: Dict[str, List[str]] = {
  "TripPlanGetOut": [
   "status",
   "trip_id"
+ ],
+ "TripsOpenGuestIn": [
+  "email",
+  "family_name",
+  "given_name",
+  "item_ref",
+  "phone"
+ ],
+ "TripsOpenGuestOut": [
+  "end_user",
+  "trip_ref"
  ],
  "UsageGetIn": [
   "from",
@@ -2072,4 +2435,4 @@ REQUIRED: Dict[str, List[str]] = {
  ]
 }
 
-OPERATION_TYPES = {"access.get": (AccessGetIn, AccessGetOut), "activities.suggest": (ActivitiesSuggestIn, ActivitiesSuggestOut), "activities.verify": (ActivitiesVerifyIn, ActivitiesVerifyOut), "activity.list": (ActivityListIn, ActivityListOut), "acts.status": (ActsStatusIn, ActsStatusOut), "approvals.in_app_tap": (ApprovalsInAppTapIn, ApprovalsInAppTapOut), "approvals.mandate": (ApprovalsMandateIn, ApprovalsMandateOut), "approvals.request": (ApprovalsRequestIn, ApprovalsRequestOut), "approvals.status": (ApprovalsStatusIn, ApprovalsStatusOut), "calendar.add_event": (CalendarAddEventIn, CalendarAddEventOut), "cards.accident_notify": (CardsAccidentNotifyIn, CardsAccidentNotifyOut), "cards.accident_photo": (CardsAccidentPhotoIn, CardsAccidentPhotoOut), "cards.accident_start": (CardsAccidentStartIn, CardsAccidentStartOut), "cards.accident_step": (CardsAccidentStepIn, CardsAccidentStepOut), "cards.ask": (CardsAskIn, CardsAskOut), "cards.claim_attach": (CardsClaimAttachIn, CardsClaimAttachOut), "cards.claim_file": (CardsClaimFileIn, CardsClaimFileOut), "cards.claim_simulate_reply": (CardsClaimSimulateReplyIn, CardsClaimSimulateReplyOut), "cards.claim_start": (CardsClaimStartIn, CardsClaimStartOut), "cards.claim_status": (CardsClaimStatusIn, CardsClaimStatusOut), "cards.intake": (CardsIntakeIn, CardsIntakeOut), "cards.mine": (CardsMineIn, CardsMineOut), "cards.moment": (CardsMomentIn, CardsMomentOut), "cards.moment_settings": (CardsMomentSettingsIn, CardsMomentSettingsOut), "cards.products": (CardsProductsIn, CardsProductsOut), "cards.rental_cover": (CardsRentalCoverIn, CardsRentalCoverOut), "cards.rental_dispute": (CardsRentalDisputeIn, CardsRentalDisputeOut), "cards.terms": (CardsTermsIn, CardsTermsOut), "cards.which": (CardsWhichIn, CardsWhichOut), "dive.onboard": (DiveOnboardIn, DiveOnboardOut), "entry.check": (EntryCheckIn, EntryCheckOut), "entry.prepare": (EntryPrepareIn, EntryPrepareOut), "evidence.get": (EvidenceGetIn, EvidenceGetOut), "evidence.verify": (EvidenceVerifyIn, EvidenceVerifyOut), "group.book": (GroupBookIn, GroupBookOut), "group.bookings": (GroupBookingsIn, GroupBookingsOut), "group.cancel": (GroupCancelIn, GroupCancelOut), "group.swap": (GroupSwapIn, GroupSwapOut), "keep.activity": (KeepActivityIn, KeepActivityOut), "keep.delete": (KeepDeleteIn, KeepDeleteOut), "keep.list": (KeepListIn, KeepListOut), "keep.put": (KeepPutIn, KeepPutOut), "keep.use": (KeepUseIn, KeepUseOut), "magellan.read_site": (MagellanReadSiteIn, MagellanReadSiteOut), "messages.ad_cases": (MessagesAdCasesIn, MessagesAdCasesOut), "messages.replies": (MessagesRepliesIn, MessagesRepliesOut), "messages.send_email": (MessagesSendEmailIn, MessagesSendEmailOut), "messages.send_whatsapp": (MessagesSendWhatsappIn, MessagesSendWhatsappOut), "messages.typing": (MessagesTypingIn, MessagesTypingOut), "messages.whatsapp_inbound": (MessagesWhatsappInboundIn, MessagesWhatsappInboundOut), "messages.whatsapp_switch": (MessagesWhatsappSwitchIn, MessagesWhatsappSwitchOut), "money.bag_check": (MoneyBagCheckIn, MoneyBagCheckOut), "money.bag_claim": (MoneyBagClaimIn, MoneyBagClaimOut), "money.claim_simulate_reply": (MoneyClaimSimulateReplyIn, MoneyClaimSimulateReplyOut), "money.claim_status": (MoneyClaimStatusIn, MoneyClaimStatusOut), "money.flight_check": (MoneyFlightCheckIn, MoneyFlightCheckOut), "money.flight_claim": (MoneyFlightClaimIn, MoneyFlightClaimOut), "offseason.deltas": (OffseasonDeltasIn, OffseasonDeltasOut), "outcomes.list": (OutcomesListIn, OutcomesListOut), "outcomes.mark_test": (OutcomesMarkTestIn, OutcomesMarkTestOut), "outcomes.record": (OutcomesRecordIn, OutcomesRecordOut), "outcomes.report": (OutcomesReportIn, OutcomesReportOut), "outcomes.update": (OutcomesUpdateIn, OutcomesUpdateOut), "registry.change_list": (RegistryChangeListIn, RegistryChangeListOut), "registry.countries": (RegistryCountriesIn, RegistryCountriesOut), "registry.documents": (RegistryDocumentsIn, RegistryDocumentsOut), "registry.get": (RegistryGetIn, RegistryGetOut), "registry.obtain_plan": (RegistryObtainPlanIn, RegistryObtainPlanOut), "registry.row_results": (RegistryRowResultsIn, RegistryRowResultsOut), "registry.verify": (RegistryVerifyIn, RegistryVerifyOut), "registry.wave_resume": (RegistryWaveResumeIn, RegistryWaveResumeOut), "registry.wave_run": (RegistryWaveRunIn, RegistryWaveRunOut), "registry.wave_status": (RegistryWaveStatusIn, RegistryWaveStatusOut), "sandbox.ad_case": (SandboxAdCaseIn, SandboxAdCaseOut), "sandbox.ad_open_case": (SandboxAdOpenCaseIn, SandboxAdOpenCaseOut), "sandbox.link_proof": (SandboxLinkProofIn, SandboxLinkProofOut), "sandbox.messages": (SandboxMessagesIn, SandboxMessagesOut), "sandbox.platform_prepare": (SandboxPlatformPrepareIn, SandboxPlatformPrepareOut), "sandbox.platform_walk": (SandboxPlatformWalkIn, SandboxPlatformWalkOut), "sandbox.simulate_approval": (SandboxSimulateApprovalIn, SandboxSimulateApprovalOut), "sandbox.simulate_call": (SandboxSimulateCallIn, SandboxSimulateCallOut), "sandbox.simulate_reply": (SandboxSimulateReplyIn, SandboxSimulateReplyOut), "sandbox.wa_template": (SandboxWaTemplateIn, SandboxWaTemplateOut), "sources.get": (SourcesGetIn, SourcesGetOut), "stays.recheck": (StaysRecheckIn, StaysRecheckOut), "subscriptions.cancel": (SubscriptionsCancelIn, SubscriptionsCancelOut), "subscriptions.cancel_plan": (SubscriptionsCancelPlanIn, SubscriptionsCancelPlanOut), "subscriptions.find": (SubscriptionsFindIn, SubscriptionsFindOut), "travel.find_flights": (TravelFindFlightsIn, TravelFindFlightsOut), "travel.find_stays": (TravelFindStaysIn, TravelFindStaysOut), "trip.cancel": (TripCancelIn, TripCancelOut), "trip.check": (TripCheckIn, TripCheckOut), "trip.complete": (TripCompleteIn, TripCompleteOut), "trip.hold": (TripHoldIn, TripHoldOut), "trip.plan": (TripPlanIn, TripPlanOut), "trip.plan_get": (TripPlanGetIn, TripPlanGetOut), "usage.get": (UsageGetIn, UsageGetOut), "users.confirm_whatsapp": (UsersConfirmWhatsappIn, UsersConfirmWhatsappOut), "users.link_whatsapp": (UsersLinkWhatsappIn, UsersLinkWhatsappOut), "users.register": (UsersRegisterIn, UsersRegisterOut), "users.verify_destination": (UsersVerifyDestinationIn, UsersVerifyDestinationOut), "venue.booking_status": (VenueBookingStatusIn, VenueBookingStatusOut), "venue.bookings": (VenueBookingsIn, VenueBookingsOut), "venue.call_again": (VenueCallAgainIn, VenueCallAgainOut), "venue.call_attempt": (VenueCallAttemptIn, VenueCallAttemptOut), "venue.cancel_booking": (VenueCancelBookingIn, VenueCancelBookingOut), "venue.change_booking": (VenueChangeBookingIn, VenueChangeBookingOut), "venue.confirmation": (VenueConfirmationIn, VenueConfirmationOut), "venue.discover": (VenueDiscoverIn, VenueDiscoverOut), "venue.handed_over": (VenueHandedOverIn, VenueHandedOverOut), "venue.manage_options": (VenueManageOptionsIn, VenueManageOptionsOut), "venue.person_report": (VenuePersonReportIn, VenuePersonReportOut), "venue.prepare_booking": (VenuePrepareBookingIn, VenuePrepareBookingOut), "venue.profile": (VenueProfileIn, VenueProfileOut), "venue.recognition": (VenueRecognitionIn, VenueRecognitionOut), "venue.submit_booking": (VenueSubmitBookingIn, VenueSubmitBookingOut), "venue.unhandled": (VenueUnhandledIn, VenueUnhandledOut), "venues.find_venues": (VenuesFindVenuesIn, VenuesFindVenuesOut), "webhooks.register": (WebhooksRegisterIn, WebhooksRegisterOut), "webhooks.revoke": (WebhooksRevokeIn, WebhooksRevokeOut)}
+OPERATION_TYPES = {"access.get": (AccessGetIn, AccessGetOut), "access.team_session": (AccessTeamSessionIn, AccessTeamSessionOut), "access.team_signin": (AccessTeamSigninIn, AccessTeamSigninOut), "activities.suggest": (ActivitiesSuggestIn, ActivitiesSuggestOut), "activities.verify": (ActivitiesVerifyIn, ActivitiesVerifyOut), "activity.list": (ActivityListIn, ActivityListOut), "acts.status": (ActsStatusIn, ActsStatusOut), "approvals.in_app_tap": (ApprovalsInAppTapIn, ApprovalsInAppTapOut), "approvals.mandate": (ApprovalsMandateIn, ApprovalsMandateOut), "approvals.request": (ApprovalsRequestIn, ApprovalsRequestOut), "approvals.status": (ApprovalsStatusIn, ApprovalsStatusOut), "calendar.add_event": (CalendarAddEventIn, CalendarAddEventOut), "cards.accident_notify": (CardsAccidentNotifyIn, CardsAccidentNotifyOut), "cards.accident_photo": (CardsAccidentPhotoIn, CardsAccidentPhotoOut), "cards.accident_start": (CardsAccidentStartIn, CardsAccidentStartOut), "cards.accident_step": (CardsAccidentStepIn, CardsAccidentStepOut), "cards.ask": (CardsAskIn, CardsAskOut), "cards.claim_attach": (CardsClaimAttachIn, CardsClaimAttachOut), "cards.claim_file": (CardsClaimFileIn, CardsClaimFileOut), "cards.claim_simulate_reply": (CardsClaimSimulateReplyIn, CardsClaimSimulateReplyOut), "cards.claim_start": (CardsClaimStartIn, CardsClaimStartOut), "cards.claim_status": (CardsClaimStatusIn, CardsClaimStatusOut), "cards.intake": (CardsIntakeIn, CardsIntakeOut), "cards.mine": (CardsMineIn, CardsMineOut), "cards.moment": (CardsMomentIn, CardsMomentOut), "cards.moment_settings": (CardsMomentSettingsIn, CardsMomentSettingsOut), "cards.products": (CardsProductsIn, CardsProductsOut), "cards.rental_cover": (CardsRentalCoverIn, CardsRentalCoverOut), "cards.rental_dispute": (CardsRentalDisputeIn, CardsRentalDisputeOut), "cards.terms": (CardsTermsIn, CardsTermsOut), "cards.which": (CardsWhichIn, CardsWhichOut), "dive.onboard": (DiveOnboardIn, DiveOnboardOut), "entry.check": (EntryCheckIn, EntryCheckOut), "entry.prepare": (EntryPrepareIn, EntryPrepareOut), "evidence.get": (EvidenceGetIn, EvidenceGetOut), "evidence.verify": (EvidenceVerifyIn, EvidenceVerifyOut), "facts.answer": (FactsAnswerIn, FactsAnswerOut), "facts.due": (FactsDueIn, FactsDueOut), "group.book": (GroupBookIn, GroupBookOut), "group.bookings": (GroupBookingsIn, GroupBookingsOut), "group.cancel": (GroupCancelIn, GroupCancelOut), "group.swap": (GroupSwapIn, GroupSwapOut), "keep.activity": (KeepActivityIn, KeepActivityOut), "keep.delete": (KeepDeleteIn, KeepDeleteOut), "keep.list": (KeepListIn, KeepListOut), "keep.put": (KeepPutIn, KeepPutOut), "keep.use": (KeepUseIn, KeepUseOut), "ledger.commission": (LedgerCommissionIn, LedgerCommissionOut), "magellan.read_site": (MagellanReadSiteIn, MagellanReadSiteOut), "messages.ad_cases": (MessagesAdCasesIn, MessagesAdCasesOut), "messages.replies": (MessagesRepliesIn, MessagesRepliesOut), "messages.send_email": (MessagesSendEmailIn, MessagesSendEmailOut), "messages.send_whatsapp": (MessagesSendWhatsappIn, MessagesSendWhatsappOut), "messages.typing": (MessagesTypingIn, MessagesTypingOut), "messages.whatsapp_inbound": (MessagesWhatsappInboundIn, MessagesWhatsappInboundOut), "messages.whatsapp_switch": (MessagesWhatsappSwitchIn, MessagesWhatsappSwitchOut), "money.bag_check": (MoneyBagCheckIn, MoneyBagCheckOut), "money.bag_claim": (MoneyBagClaimIn, MoneyBagClaimOut), "money.claim_simulate_reply": (MoneyClaimSimulateReplyIn, MoneyClaimSimulateReplyOut), "money.claim_status": (MoneyClaimStatusIn, MoneyClaimStatusOut), "money.flight_check": (MoneyFlightCheckIn, MoneyFlightCheckOut), "money.flight_claim": (MoneyFlightClaimIn, MoneyFlightClaimOut), "offseason.deltas": (OffseasonDeltasIn, OffseasonDeltasOut), "outcomes.list": (OutcomesListIn, OutcomesListOut), "outcomes.mark_test": (OutcomesMarkTestIn, OutcomesMarkTestOut), "outcomes.record": (OutcomesRecordIn, OutcomesRecordOut), "outcomes.report": (OutcomesReportIn, OutcomesReportOut), "outcomes.update": (OutcomesUpdateIn, OutcomesUpdateOut), "registry.change_list": (RegistryChangeListIn, RegistryChangeListOut), "registry.countries": (RegistryCountriesIn, RegistryCountriesOut), "registry.documents": (RegistryDocumentsIn, RegistryDocumentsOut), "registry.get": (RegistryGetIn, RegistryGetOut), "registry.obtain_plan": (RegistryObtainPlanIn, RegistryObtainPlanOut), "registry.row_results": (RegistryRowResultsIn, RegistryRowResultsOut), "registry.verify": (RegistryVerifyIn, RegistryVerifyOut), "registry.wave_resume": (RegistryWaveResumeIn, RegistryWaveResumeOut), "registry.wave_run": (RegistryWaveRunIn, RegistryWaveRunOut), "registry.wave_status": (RegistryWaveStatusIn, RegistryWaveStatusOut), "reminders.send": (RemindersSendIn, RemindersSendOut), "sandbox.ad_case": (SandboxAdCaseIn, SandboxAdCaseOut), "sandbox.ad_open_case": (SandboxAdOpenCaseIn, SandboxAdOpenCaseOut), "sandbox.link_proof": (SandboxLinkProofIn, SandboxLinkProofOut), "sandbox.messages": (SandboxMessagesIn, SandboxMessagesOut), "sandbox.platform_prepare": (SandboxPlatformPrepareIn, SandboxPlatformPrepareOut), "sandbox.platform_walk": (SandboxPlatformWalkIn, SandboxPlatformWalkOut), "sandbox.simulate_approval": (SandboxSimulateApprovalIn, SandboxSimulateApprovalOut), "sandbox.simulate_call": (SandboxSimulateCallIn, SandboxSimulateCallOut), "sandbox.simulate_reply": (SandboxSimulateReplyIn, SandboxSimulateReplyOut), "sandbox.wa_template": (SandboxWaTemplateIn, SandboxWaTemplateOut), "sources.get": (SourcesGetIn, SourcesGetOut), "stays.check": (StaysCheckIn, StaysCheckOut), "stays.manage": (StaysManageIn, StaysManageOut), "stays.recheck": (StaysRecheckIn, StaysRecheckOut), "subscriptions.cancel": (SubscriptionsCancelIn, SubscriptionsCancelOut), "subscriptions.cancel_plan": (SubscriptionsCancelPlanIn, SubscriptionsCancelPlanOut), "subscriptions.find": (SubscriptionsFindIn, SubscriptionsFindOut), "travel.find_flights": (TravelFindFlightsIn, TravelFindFlightsOut), "travel.find_stays": (TravelFindStaysIn, TravelFindStaysOut), "trip.cancel": (TripCancelIn, TripCancelOut), "trip.check": (TripCheckIn, TripCheckOut), "trip.complete": (TripCompleteIn, TripCompleteOut), "trip.hold": (TripHoldIn, TripHoldOut), "trip.plan": (TripPlanIn, TripPlanOut), "trip.plan_get": (TripPlanGetIn, TripPlanGetOut), "trips.open_guest": (TripsOpenGuestIn, TripsOpenGuestOut), "usage.get": (UsageGetIn, UsageGetOut), "users.confirm_whatsapp": (UsersConfirmWhatsappIn, UsersConfirmWhatsappOut), "users.link_whatsapp": (UsersLinkWhatsappIn, UsersLinkWhatsappOut), "users.register": (UsersRegisterIn, UsersRegisterOut), "users.verify_destination": (UsersVerifyDestinationIn, UsersVerifyDestinationOut), "venue.booking_status": (VenueBookingStatusIn, VenueBookingStatusOut), "venue.bookings": (VenueBookingsIn, VenueBookingsOut), "venue.call_again": (VenueCallAgainIn, VenueCallAgainOut), "venue.call_attempt": (VenueCallAttemptIn, VenueCallAttemptOut), "venue.cancel_booking": (VenueCancelBookingIn, VenueCancelBookingOut), "venue.change_booking": (VenueChangeBookingIn, VenueChangeBookingOut), "venue.confirmation": (VenueConfirmationIn, VenueConfirmationOut), "venue.discover": (VenueDiscoverIn, VenueDiscoverOut), "venue.handed_over": (VenueHandedOverIn, VenueHandedOverOut), "venue.manage_options": (VenueManageOptionsIn, VenueManageOptionsOut), "venue.person_report": (VenuePersonReportIn, VenuePersonReportOut), "venue.prepare_booking": (VenuePrepareBookingIn, VenuePrepareBookingOut), "venue.profile": (VenueProfileIn, VenueProfileOut), "venue.recognition": (VenueRecognitionIn, VenueRecognitionOut), "venue.submit_booking": (VenueSubmitBookingIn, VenueSubmitBookingOut), "venue.unhandled": (VenueUnhandledIn, VenueUnhandledOut), "venues.find_venues": (VenuesFindVenuesIn, VenuesFindVenuesOut), "webhooks.register": (WebhooksRegisterIn, WebhooksRegisterOut), "webhooks.revoke": (WebhooksRevokeIn, WebhooksRevokeOut)}

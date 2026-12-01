@@ -112,7 +112,7 @@ class NothingRealForANewPerson(unittest.TestCase):
         from app.agent.fakes import Block, client
         posts, seen = [], []
 
-        async def post(url, key, op, body, headers, timeout):   # anything at all sent to AgAPI during the turn
+        async def post(url, key, op, body, timeout, **kw):   # anything at all sent to AgAPI during the turn
             posts.append((url, op))
             return {"ok": True, "result": {}}
         run(PA.warm(NEW))

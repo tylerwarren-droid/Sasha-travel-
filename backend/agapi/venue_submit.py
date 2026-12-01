@@ -90,10 +90,7 @@ async def _agapi(op: str, body: dict, approval: Optional[str] = None, account: O
     url, key = await AR.client_for(FAMILY, account)
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the venue booking service isn't switched on here"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": "s2vs_" + secrets.token_hex(12)}
-    if approval:
-        h["AgAPI-Approval-Id"] = approval
-    return await AR.post(url, key, op, body, h, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
+    return await AR.post(url, key, op, body, TIMEOUT_S, approval=approval)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
 
 
 CALL: Callable[..., Awaitable[Dict[str, Any]]] = _agapi   # tests replace it

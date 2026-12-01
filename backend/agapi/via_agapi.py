@@ -49,11 +49,7 @@ async def _agapi(op: str, body: dict) -> Dict[str, Any]:
     url, key = await AR.client_for(FAMILY)   # Sasha 249 · ONE ROUTE
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": f"{AR.key_name(await AR.target_for(FAMILY))} isn't set"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json"}
-    tok = GUEST_TOKEN.get()
-    if tok:
-        h["X-Sasha-Guest-Token"] = tok
-    return await AR.post(url, key, op, body, h, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
+    return await AR.post(url, key, op, body, TIMEOUT_S, guest_token=GUEST_TOKEN.get() or None)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
 
 
 CALL: Callable[[str, dict], Awaitable[Dict[str, Any]]] = _agapi   # tests replace it

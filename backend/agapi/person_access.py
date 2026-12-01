@@ -22,7 +22,6 @@ from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186
 
 import contextlib
 import logging
-import secrets
 import time
 from typing import Any, Awaitable, Callable, Dict, Iterator, Optional, Tuple
 
@@ -86,8 +85,7 @@ async def _agapi(op: str, body: dict) -> Dict[str, Any]:
     url, key = AR.endpoint("live")
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the access record isn't readable here (no key)"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": "s2pa_" + secrets.token_hex(12)}
-    return await AR.post(url, key, op, body, h, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
+    return await AR.post(url, key, op, body, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
 
 
 CALL: Callable[[str, dict], Awaitable[Dict[str, Any]]] = _agapi

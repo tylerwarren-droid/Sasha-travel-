@@ -58,9 +58,7 @@ async def _live(op: str, body: dict) -> Dict[str, Any]:
     url, key = await AR.client_for("outcomes")
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the outcomes ledger isn't switched on here"}}
-    import secrets
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": "s2week_" + secrets.token_hex(12)}
-    return await AR.post(url, key, op, body, h, 20.0)
+    return await AR.post(url, key, op, body, 20.0)
 
 
 CALL = _live   # tests replace it

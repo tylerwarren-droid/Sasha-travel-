@@ -13,9 +13,9 @@ On each call, in order:
   2 THE MODEL — Opus only where it's allowed (SASHA_MODEL_ALLOW_OPUS); every other call that asked for it runs on Sonnet.
   3 ONLY WHAT IT NEEDS — the history is the recent turns (HISTORY_TURNS), never the whole record (the running summary is the caller's,
     in its system prompt); the fixed parts (the system prompt's first block, the tool list) carry the cache mark.
-  4 THE GATE'S REPLAY — SASHA_MODEL_REPLAY=replay answers from RECORDED replies (on the record: sasha_measures, kind model_replay),
-    never the API — but for the gate's one tiny live check (model_health's 1-token Haiku call); =record makes them (one live run); a
-    request with no recording is refused loudly.
+  4 THE GATE'S RECORD — SASHA_MODEL_REPLAY=record (what scripts/gate.py ALWAYS sets, Sasha 431) FILLS: a usable recorded reply (on the
+    record: sasha_measures, kind model_replay) is answered from it, never the API; a missing or expired one goes live ONCE and is recorded
+    (went_live() counts them). =replay is strict — no recording, refused loudly — and only tests use it.
   5 THE METER — every call's usage, by model, caller (module) and account, added to the day's record and logged.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ class ModelBudgetExceeded(RuntimeError):
 
 
 class ReplayMissing(RuntimeError):
-    """The gate replays recorded replies; this request has none (record once with SASHA_MODEL_REPLAY=record)."""
+    """Strict replay (tests): this request has no usable recording, and nothing was sent."""
 
 
 def _cap(name: str, default: int) -> int:
@@ -371,20 +371,30 @@ def dated(got: Any) -> bool:
     return False
 
 
-async def _usable(got: Any) -> bool:
+async def _unusable(got: Any) -> Optional[str]:
     """Sasha 381f · A RECORDING FROM A BUILD WHOSE GATE FAILED IS NEVER REPLAYED (found by 381d/381e: a failed recording run's refusals were
     replayed by every later run — record mode fills only what's missing). Usable: this build's own (the run that's recording now), a build
     whose gate PASSED (marked by scripts/gate.py), or one from before builds were marked (all of those were deploys that passed).
     Sasha 386 · AND A REPLY THAT ACTS WITH A DATE IS NEVER REPLAYED ON ANOTHER DAY (found by 386's recording run: the replay key leaves
     the day's date out on purpose, so "Saturday at half past nine" recorded on Fri 13 Nov replayed hold_venue day 2026-11-14 on Tue 17
-    Nov — a past Saturday; Sasha rightly asked "Which day?"). Such a reply is usable only on the day it was recorded; else re-recorded."""
-    if dated(got) and (got.get("day") if isinstance(got, dict) else None) != recorded_on():
-        return False
+    Nov — a past Saturday; Sasha rightly asked "Which day?"). Such a reply is usable only on the day it was recorded; else re-recorded.
+    Sasha 431 · and it SAYS which: the two refusals printed the same "build whose gate failed" line, so a date-expired reply was misread
+    as a failed build (29 Nov, 1 Dec). None = usable; else the reason, named."""
+    day = got.get("day") if isinstance(got, dict) else None
+    if dated(got) and day != recorded_on():
+        return f"it acts with a date and was recorded on {day or 'an unrecorded day'}, not today"
     b = got.get("build") if isinstance(got, dict) else None
     if not b or b == build():
-        return True
+        return None
     store = _replays()
-    return bool(await store.passed(b)) if hasattr(store, "passed") else True
+    if hasattr(store, "passed") and not await store.passed(b):
+        return f"it came from build {b}, whose gate did not pass"
+    return None
+
+
+async def _usable(got: Any) -> bool:
+    """Sasha 381f / 386 · usable = _unusable names no reason."""
+    return await _unusable(got) is None
 
 
 async def mark_build_passed() -> None:
@@ -406,15 +416,24 @@ async def _record(key: str, msg: Any, kw: Optional[dict] = None) -> None:
 async def _replayed(kw: dict):
     key = replay_key(kw)
     got = await _replays().get(key)
-    if got is not None and not await _usable(got):   # Sasha 381f · recorded by a build whose gate failed: as good as none
-        log.error("[model_gateway] REPLAY: the recording for %s came from a build whose gate failed — not replayed", key)
+    why = await _unusable(got) if got is not None else None
+    if why:   # Sasha 381f / 386 / 431 · as good as none — and the reason named
+        log.error("[model_gateway] REPLAY: the recording for %s is not replayed — %s", key, why)
         got = None
     if got is None:
-        msg = f"no recorded reply for this request ({key}) — record once with SASHA_MODEL_REPLAY=record; nothing was sent"
+        msg = f"no usable recorded reply for this request ({key}) — strict replay sends nothing (the gate fills: Sasha 431)"
         log.error("[model_gateway] REPLAY: %s", msg)
         raise ReplayMissing(msg)
     from anthropic.types import Message
     return Message.model_validate(got.get("reply", got) if isinstance(got, dict) and "reply" in got else got)
+
+
+_LIVE = {"n": 0}   # Sasha 431 · replies this process sent live and recorded (the gate's extras run only when it is > 0)
+
+
+def went_live() -> int:
+    """Sasha 431 · how many replies this process filled live (record mode) — 0 = everything was answered from the record."""
+    return _LIVE["n"]
 
 
 _INFLIGHT: Dict[str, Any] = {}   # key → the live call recording it now (identical requests at once share it: the gate's loops start alike)
@@ -427,8 +446,11 @@ async def _recording(kw: dict, live):
     from anthropic.types import Message
     key = replay_key(kw)
     got = await _replays().get(key)
-    if got is not None and await _usable(got):   # Sasha 381f · a failed build's recording is re-recorded, never followed
+    why = await _unusable(got) if got is not None else None
+    if got is not None and not why:   # Sasha 381f · a failed build's recording is re-recorded, never followed
         return Message.model_validate(got.get("reply", got) if isinstance(got, dict) and "reply" in got else got), False
+    if why:   # Sasha 431 · said, by name, then filled live
+        log.info("[model_gateway] FILL: %s goes live — its recording is not used: %s", key, why)
     fut = _INFLIGHT.get(key)
     if fut is not None and fut.get_loop() is asyncio.get_running_loop():
         return await asyncio.shield(fut), False
@@ -436,6 +458,7 @@ async def _recording(kw: dict, live):
     _INFLIGHT[key] = fut
     try:
         msg = await live()
+        _LIVE["n"] += 1
         await _record(key, msg, kw)
         fut.set_result(msg)
         return msg, True

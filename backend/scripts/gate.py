@@ -11,17 +11,18 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts import gate_cost as COST  # noqa: E402   # Sasha 232 · the gate's own Anthropic key — BEFORE any client is built
 COST.use_gate_key()
 COST.install()
-# Sasha 353 · THE GATE REPLAYS RECORDED REPLIES: the model calls of its suites are answered from the record (booking_signer.model_gateway),
-# never the API — one tiny live check only (the preflight's 1-token Haiku call). SASHA_GATE_RECORD=1 → ONE live run that records them
-# (set it once, after a prompt or a tool changes what the suites ask; a request with no recording fails the gate by name).
+# Sasha 353 / 431 · THE GATE FILLS FROM THE RECORD: the model calls of its suites are answered from recorded replies (booking_signer.
+# model_gateway) — a missing or expired one (a reply acting with a date holds only its own day, Sasha 386; a changed prompt is a new
+# request) goes live ONCE and is recorded. Nobody sets a mode: before 431 a person had to switch recording on by hand after
+# every new day, and every day's first deploy failed until they did.
 from booking_signer import model_gateway as _MG  # noqa: E402
 _MG.install()
 
 
 def _replay_mode() -> None:
     """Set when the gate RUNS (main) — never at import: a test importing this module must not change how its process calls the model."""
-    os.environ["SASHA_MODEL_REPLAY"] = "record" if os.getenv("SASHA_GATE_RECORD", "").strip() == "1" else "replay"
-    print(f"gate: model calls {'RECORDED live (SASHA_GATE_RECORD=1)' if os.environ['SASHA_MODEL_REPLAY'] == 'record' else 'replayed from the record — one live Haiku check only'}")
+    os.environ["SASHA_MODEL_REPLAY"] = "record"   # Sasha 431 · ONE mode, always: fill
+    print("gate: model calls answered from the record; a missing or expired reply goes live once and is recorded (Sasha 431)")
 from scripts import flight_suite as F, core_suites as C, basket_suite as BS, agent_suite as AS, whatsapp_suite as WS, postgres_suite as PG, \
     voice_loop_suite as VS, venue_suite as VN  # noqa: E402
 
@@ -90,6 +91,9 @@ async def main() -> int:
     from scripts import one_truth_suite as OT   # Sasha 249 · the consistency test, T1–T14 (EU 245)
     o = await __import__("asyncio").to_thread(OT.main)
     COST.report()   # Sasha 232 · what this run spent on the model
+    from booking_signer import model_gateway as _MGl
+    live = _MGl.went_live()   # Sasha 431 · the after-verdict extras measure a LIVE model: they run only when this run went live
+    print(f"gate: {live} model replies went live and were recorded" if live else "gate: every model reply came from the record")
     # Sasha 249 · ONE VERDICT: the line printed and the exit code are the same expression (the safety suite was printed, never failed)
     bad = bool(a or b or c or d or v or w or e or f or s or t or h or o)
     print(f"\nDEPLOY GATE: {'PASS' if not bad else 'FAIL'}")
@@ -99,14 +103,14 @@ async def main() -> int:
             await MG.mark_build_passed()
         except Exception as e:
             print(f"gate: this build's pass not marked ({type(e).__name__}) — its recordings will be re-recorded, never trusted")
-    if not bad and os.getenv("SASHA_GATE_LOOP5_PROBE", "on") != "off" and os.environ.get("SASHA_MODEL_REPLAY") != "replay":   # 353: replies
-        # replayed are the same every run — the probe measures a live model's variance, so it runs only when recording   # Sasha 323 · after the verdict, never part of it: VOICE LOOP 5
+    if not bad and os.getenv("SASHA_GATE_LOOP5_PROBE", "on") != "off" and live:   # 353 / 431: replies
+        # replayed are the same every run — the probe measures a live model's variance, so it runs only when the run went live   # Sasha 323 · after the verdict, never part of it: VOICE LOOP 5
         try:                                                                 # run until it fails once — its whole conversation printed
             await VS.probe("5 ·", int(os.getenv("SASHA_GATE_LOOP5_RUNS", "6")))
         except Exception as e:
             print(f"loop 5 probe: ⚠ {type(e).__name__}: {e}")
-    if not bad and os.environ.get("SASHA_MODEL_REPLAY") == "replay":   # Sasha 353 · the deploy's ONE live call is the preflight's; the voice
-        print("voice proof: skipped — the gate replays recorded replies (it runs when the gate records: SASHA_GATE_RECORD=1)")   # proof
+    if not bad and not live:   # Sasha 353 / 431 · every reply came from the record: the voice proof (a live booking) waits for a run that
+        print("voice proof: skipped — every model reply came from the record (it runs when a run goes live)")   # goes live
     elif not bad:   # Sasha 321 · after the verdict, never part of it: one voice-avatar booking at the test venue on the REAL sandbox
         from scripts import voice_proof
         try:

@@ -308,7 +308,8 @@ class TheGateReplays(unittest.TestCase):
 
     def test_the_gate_replays_and_its_one_live_check_is_the_haiku_preflight(self):
         gate = (ROOT / "scripts" / "gate.py").read_text()
-        self.assertIn('os.environ["SASHA_MODEL_REPLAY"] = "record" if os.getenv("SASHA_GATE_RECORD", "").strip() == "1" else "replay"', gate)
+        self.assertIn('os.environ["SASHA_MODEL_REPLAY"] = "record"   # Sasha 431 · ONE mode, always: fill', gate)   # 431: the gate fills
+        self.assertNotIn("SASHA_GATE_RECORD", gate)                                                              # nobody sets a mode
         self.assertEqual(MG.LIVE_IN_REPLAY, ("app.services.model_health",))
         self.assertIn('max_tokens=1', inspect.getsource(__import__("app.services.model_health", fromlist=["x"]).preflight))
 

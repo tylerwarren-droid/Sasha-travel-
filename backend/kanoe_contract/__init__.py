@@ -1,10 +1,10 @@
 """GENERATED from AgAPI's spec/ (and offseason.deltas' level table, from its reader) by tools/contract/generate.py (CR 186) — DO NOT EDIT. Change the source, regenerate, bump the release.
-kanoe_contract 1.125.0 · AgAPI 1.125.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
+kanoe_contract 1.126.0 · AgAPI 1.126.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, TypedDict, Union  # noqa: F401
 
-CONTRACT_VERSION = "1.125.0"
+CONTRACT_VERSION = "1.126.0"
 
 
 class OP:

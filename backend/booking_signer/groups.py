@@ -14,6 +14,7 @@ stored. The group's rules (price limits) live in ONE place: group_movements.rule
   summary(view)                         the master list in a few lines (WhatsApp)
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 from . import test_identity as TI  # Sasha 386 · THE ONE test-identity source
 
@@ -195,7 +196,7 @@ def members_from(rows: List[Dict[str, str]], movement: Dict[str, Any], grades: O
                  dates_needed: bool = True) -> Tuple[List[dict], List[dict]]:
     """Rows → (members, unclear). A row is unclear — never guessed — when its name, home city, out or back date can't be read, back comes
     before out, or its grade isn't one the group's limits know (when they're set). A missing date takes the movement's own date."""
-    year = int(str(movement.get("starts_on") or date.today().isoformat())[:4])
+    year = int(str(movement.get("starts_on") or _CLOCK.today().isoformat())[:4])
     known = {g.lower() for g in grades or []}
     good, unclear, seen = [], [], set()
     for r in rows:
@@ -1259,7 +1260,7 @@ async def propose(account: str, mode: str, f: Dict[str, Any], details: Optional[
     people = [p for p in r["people"] if p["id"] in ids]
     pid = uuid.uuid4().hex[:12]
     _PROPOSALS[account] = {"id": pid, "mode": mode, "ids": ids, "details": details, "trip": (mv or {}).get("id"),
-                           "at": datetime.now().timestamp()}
+                           "at": _CLOCK.real_now().timestamp()}
     n = len(ids)
     head = (f"{where} · {_dates(details)}" + (f" · hotel {details['hotel_area']}" if details.get("hotel_area") else "") if mode == "new"
             else f"{'Add to' if mode == 'add' else 'Take off'} the {where} trip:")
@@ -1278,7 +1279,7 @@ async def propose(account: str, mode: str, f: Dict[str, Any], details: Optional[
 async def confirm(account: str, proposal_id: Optional[str] = None) -> Dict[str, Any]:
     """The yes to the list waiting (once): a new trip → create_trip with exactly those; add / drop → set_on_trip for each. Nothing else."""
     p = _PROPOSALS.get(account)
-    if not p or (proposal_id and p["id"] != proposal_id) or datetime.now().timestamp() - p["at"] > PROPOSAL_FOR_S:
+    if not p or (proposal_id and p["id"] != proposal_id) or _CLOCK.real_now().timestamp() - p["at"] > PROPOSAL_FOR_S:
         return {"done": False, "say": "That list isn't waiting any more — tell me who's going again, and I'll show it."}
     _PROPOSALS.pop(account, None)
     if p["mode"] == "new":

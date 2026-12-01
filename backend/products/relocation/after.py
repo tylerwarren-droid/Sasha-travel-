@@ -8,6 +8,7 @@ A consulate whose own page hasn't been read gets NO link: we say so, and never c
 AD P807id §3.1; hosts never composed from memory, P807id:23). Nothing is ever pressed, booked or filed by us.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import re
 from datetime import date, datetime, timedelta
@@ -338,7 +339,7 @@ async def _travel(ctx: dict) -> bool:
 async def due(now: Optional[datetime] = None) -> int:
     """Daily: send each reminder whose day has come (in-session only — the sandbox has no templates)."""
     from booking_signer import guest_whatsapp as GW
-    now = now or datetime.utcnow()
+    now = now or _CLOCK.utcnow()
     sent = 0
     rows = await ST.STORE.of_product("relocation")
     for c in rows:

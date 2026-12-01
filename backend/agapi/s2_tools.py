@@ -11,6 +11,7 @@ Sasha tab's (docs/sasha/s2-powers-wiring.md); nothing here is imported by the ag
                     leaves the person's account.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR, OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import hashlib
@@ -62,7 +63,7 @@ async def send_email(ctx, a: dict) -> dict:
         msg = P.email_message(_sender(), to.get("address", ""), to.get("name"), a.get("subject", ""), a.get("body", ""))
     except P.Refused as e:
         raise ToolError("invalid_input", e.message)
-    sha, lines, now = P.sha256(msg), P.email_read_back(msg), datetime.now(timezone.utc)
+    sha, lines, now = P.sha256(msg), P.email_read_back(msg), _CLOCK.real_now(timezone.utc)
     held = _HELD.get(ctx.account)
     said = ((a.get("approval") or {}).get("said")) or ""
     fresh = held and held["sha"] == sha and now - held["at"] <= YES_WINDOW
@@ -193,7 +194,7 @@ async def add_to_calendar(ctx, a: dict) -> dict:
                 break
     if ev is None:
         raise ToolError("booking_unknown", "no confirmed table or flight with that id — get_status lists them")
-    dtstamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dtstamp = _CLOCK.real_now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     text = P.ics(ev, dtstamp, sequence=0)   # Sasha 312 · the first version of this booking's event (its UID: the booking's own id)
     token = ics_token(text)
     base = os.getenv("SASHA_PUBLIC_API_URL", "https://sasha-travel-production.up.railway.app").rstrip("/")
@@ -233,7 +234,7 @@ async def calendar_update(account: str, ids, kind: str, changed_at: Optional[str
     if any(a.get("kind") == "calendar" and (a.get("proof") or {}).get("uid") == ev0["uid"] and
            (a.get("proof") or {}).get("sequence") == seq for a in acts):
         return None   # this version already sent
-    dtstamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    dtstamp = _CLOCK.real_now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     ev = {**ev0, **({k: ev_now[k] for k in ("starts_at", "ends_at", "title", "location") if ev_now.get(k)} if ev_now else {})}
     text = P.ics_cancel(ev, dtstamp, changed_at) if kind == "cancel" else P.ics_update(ev, dtstamp, changed_at)
     base = os.getenv("SASHA_PUBLIC_API_URL", "https://sasha-travel-production.up.railway.app").rstrip("/")

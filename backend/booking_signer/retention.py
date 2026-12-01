@@ -20,6 +20,7 @@ SQL: sql/007_retention_log.sql (the log) and sql/008_venue_optins.sql (the opt-i
 exists, that rule is skipped and says so).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import json
@@ -112,7 +113,7 @@ _CONSENT_CHAINS = """
 
 async def run_once(conn, now: Optional[datetime] = None) -> List[dict]:
     """One pass. Returns what it did (also written to retention_log). `conn` is an asyncpg connection."""
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.real_now(timezone.utc)
     if not await conn.fetchval("select to_regclass('public.retention_log') is not null"):
         log.error("[retention] retention_log does not exist — nothing deleted (run sql/007_retention_log.sql)")
         return [{"rule": "all", "table": "retention_log", "rows": 0, "note": "not run: retention_log missing"}]

@@ -16,6 +16,7 @@
 page asks (GET), so there is no background task to be lost on a redeploy.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import dataclasses
@@ -62,7 +63,7 @@ async def HTTP(method: str, url: str, headers: dict, json: Optional[dict] = None
 
 
 def NOW() -> datetime:
-    return datetime.now(timezone.utc)
+    return _CLOCK.real_now(timezone.utc)
 
 
 def cap() -> int:

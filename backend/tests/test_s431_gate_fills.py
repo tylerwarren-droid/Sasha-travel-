@@ -97,10 +97,10 @@ class TheGateFills(unittest.TestCase):
         self.assertNotRegex(GATE, r'SASHA_MODEL_REPLAY"\]?\s*=\s*"replay"')
         self.assertEqual(re.findall(r'os\.environ\["SASHA_MODEL_REPLAY"\]\s*=', GATE), ['os.environ["SASHA_MODEL_REPLAY"] ='])
 
-    def test_the_extras_that_measure_a_live_model_run_when_the_run_went_live(self):
+    def test_the_loop5_probe_measures_a_live_model_only_when_the_run_went_live(self):
         self.assertIn("live = _MGl.went_live()", GATE)
         self.assertIn('!= "off" and live:', GATE)                              # loop-5 probe
-        self.assertIn("if not bad and not live:", GATE)                         # voice proof skipped only when nothing went live
+        # Sasha 431 (clock): the voice proof books on every deploy (real day, AgAPI's R10 spacing) — test_s431_one_clock holds it
         self.assertNotIn('os.environ.get("SASHA_MODEL_REPLAY")', GATE)          # no reader of a mode a person sets
 
     def test_no_message_tells_anyone_to_set_a_recording_flag(self):

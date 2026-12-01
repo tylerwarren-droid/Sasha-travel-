@@ -11,6 +11,7 @@ Also here: placing a test-line call that is LOGGED (the only way a test call is 
 directly left the 4 Oct call out of every log), and importing test-line calls that Bland has and our log doesn't.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import os
@@ -23,7 +24,7 @@ from fastapi.responses import JSONResponse
 
 log = logging.getLogger("booking_signer.ops_log")
 router = APIRouter(prefix="/ops", tags=["booking-ops"])
-NOW = lambda: datetime.now(timezone.utc)   # noqa: E731
+NOW = lambda: _CLOCK.real_now(timezone.utc)   # noqa: E731
 NOT_RECORDED = "not recorded"
 NO_RECORDING = "no recording — Sasha's calls are placed with record: false"
 

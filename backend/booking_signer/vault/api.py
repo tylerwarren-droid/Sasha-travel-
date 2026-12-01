@@ -14,6 +14,7 @@
   · An `oauth` item is refused: no site is connected by sign-in yet, so offering it would promise what can't be done.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import json
@@ -34,7 +35,7 @@ from .guard import has_card_number
 
 log = logging.getLogger("booking_signer.vault")
 router = APIRouter(prefix="/vault", tags=["booking-vault"])
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 #: R7 · strongest first, with what each honestly is
 KINDS = [

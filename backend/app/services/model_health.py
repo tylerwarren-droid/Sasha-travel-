@@ -10,6 +10,7 @@ nobody was told. Now, in ONE place:
 
 Used by sasha.turn_with_quiver (every surface: /s2, /next, WhatsApp, voice) and scripts/gate.py. Never prints the key."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -62,7 +63,7 @@ async def alert(where: str) -> dict:
     if not to:
         log.error("[model_health] ANTHROPIC CREDIT EXHAUSTED (%s) — no founder address to tell", where)
         return {"sent": False, "why": "no founder address"}
-    at = datetime.now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
+    at = _CLOCK.real_now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
     msg = {"from": os.getenv("SASHA_EMAIL_FROM", "").strip(), "to": to,
            "subject": "Sasha is down — the Anthropic API credit is exhausted",
            "text": "\n".join([

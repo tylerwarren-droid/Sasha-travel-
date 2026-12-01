@@ -5,6 +5,7 @@ When Sasha talks about a destination, we surface a few real, well-known hotels t
 "Book" link that drops the user onto that exact property on Booking.com. No Booking.com API
 key is needed — it's a deep search link pre-filled with the hotel name + city.
 """
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 from datetime import date, timedelta
 from urllib.parse import quote_plus
@@ -288,7 +289,7 @@ for _c, _hs in _EXTRA_HOTELS_3.items():
 def _booking_url(name: str, city: str, adults: int = 2, nights: int = 2) -> str:
     # Deep link with a near-future date window + party size so the link lands on real
     # availability and pricing for that exact property, not a bare name search.
-    checkin = date.today() + timedelta(days=30)
+    checkin = _CLOCK.today() + timedelta(days=30)
     checkout = checkin + timedelta(days=max(1, nights))
     return (
         "https://www.booking.com/searchresults.html?"

@@ -7,6 +7,7 @@ don't say where they'll be, the answer says so.
   "do I have time to fly to Lisbon between 9 and 14 on 12 November?"
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from products import tools as TL  # CR 165 · another tool is pointed to by the Menu, never its word
 
 from . import supplier as _SP   # Sasha 404 · THE display name (a demo's with its mark)
@@ -310,7 +311,7 @@ async def web_turn(message: str, user_id: Optional[str], history: list) -> Optio
         lines = ["Sign in, and I'll answer from your own bookings."]
     else:
         try:
-            lines = await answer(str(user_id), message, datetime.now(timezone.utc))
+            lines = await answer(str(user_id), message, _CLOCK.now(timezone.utc))
         except Exception as e:   # never a model's guess instead: say it couldn't be read
             lines = [f"I couldn't read your bookings just now ({type(e).__name__})."]
     response = "\n".join(lines)

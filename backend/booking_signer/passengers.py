@@ -8,6 +8,7 @@ TEST mode (travel.token() accepts a duffel_test_ token alone).
     "Alex Smith, Mr, 12 March 1985; Sam Smith, Ms, 02/05/1987"  →  two passengers
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import re
@@ -40,7 +41,7 @@ def _date(t: str) -> Tuple[Optional[date], str]:
                 d = f(m)
             except (KeyError, ValueError):
                 continue
-            if date(1900, 1, 1) <= d <= date.today():
+            if date(1900, 1, 1) <= d <= _CLOCK.today():
                 return d, (t[:m.start()] + " " + t[m.end():])
     return None, t
 

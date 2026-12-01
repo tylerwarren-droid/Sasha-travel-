@@ -10,6 +10,7 @@ keeps one per event too. FOUNDER ONLY, and only with SASHA_PROACTIVE_RENTALS=1 (
 Stored in s2_rentals (sql/040_s2_rentals.sql); until it's applied, this process's memory (a restart forgets; nothing fails).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import os
@@ -20,7 +21,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 log = logging.getLogger("booking_signer.rental_moments")
-NOW = lambda: datetime.now(timezone.utc)   # noqa: E731
+NOW = lambda: _CLOCK.real_now(timezone.utc)   # noqa: E731
 AT = dtime(18, 0)
 _MEM: Dict[str, dict] = {}   # id → rental, until 040 is applied
 RUN = "auto"                 # tests: None → memory
@@ -89,8 +90,9 @@ async def _all(account: Optional[str] = None) -> List[dict]:
     run = _run()
     if run is not None:
         try:
-            rows = await run(lambda c: c.fetch("select * from s2_rentals where pickup_date >= current_date - 1"
-                                               + (" and account_id = $1" if account else ""), *( [uuid.UUID(account)] if account else [])))
+            day = _CLOCK.today()   # Sasha 431 · the lived day, never the database's own current_date (the gate pins it)
+            rows = await run(lambda c: c.fetch("select * from s2_rentals where pickup_date >= $1::date - 1"
+                                               + (" and account_id = $2" if account else ""), day, *([uuid.UUID(account)] if account else [])))
             return [{**dict(r), "id": str(r["id"]), "account_id": str(r["account_id"]), "pickup_date": str(r["pickup_date"])} for r in rows]
         except Exception as e:
             log.info("[rentals] not read (%s) — memory", type(e).__name__)
@@ -98,7 +100,7 @@ async def _all(account: Optional[str] = None) -> List[dict]:
 
 
 async def rentals(account: str) -> List[dict]:
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     return sorted([r for r in await _all(account) if r["pickup_date"] >= today], key=lambda r: (r["pickup_date"], r.get("pickup_time") or ""))
 
 

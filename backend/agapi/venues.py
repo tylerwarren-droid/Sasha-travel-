@@ -18,6 +18,7 @@ Pacioli: every booking is a trip_items row the routes write; it is in the itiner
 from proof (the form's confirmation page, the platform's email via Gmail, the venue's reply) — get_status reads them.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR, OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -52,7 +53,7 @@ async def prepared_pages(account: Optional[str]) -> List[dict]:
     from agapi import s2_memory as M
     kept = await M.kind(account, PREPARED_KIND)
     rows = [dict(r) for r in kept if isinstance(r, dict)] if isinstance(kept, list) else list(_PREPARED.get(account) or [])
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     return [r for r in rows if str(r.get("date") or today) >= today]
 
 
@@ -63,7 +64,7 @@ async def note_prepared(account: str, venue: str, when: str, party: Any, url: Op
     Sasha 283 · item 4c: EVERY page hand-over writes this row (the copy card, and a platform's page with its booking_links id) — the
     one place the way back reads."""
     row = {"venue": venue, "date": str(when or "")[:10], "time": str(when or "")[11:16], "party": int(party or 0),
-           **({"url": url} if url else {}), **({"link_id": link_id} if link_id else {}), "at": datetime.now(timezone.utc).isoformat(),
+           **({"url": url} if url else {}), **({"link_id": link_id} if link_id else {}), "at": _CLOCK.real_now(timezone.utc).isoformat(),
            # Sasha 300 · the ONE itinerary's: the route it was handed over by, its platform, the venue's place ID (its map link)
            **({"route": route} if route else {}), **({"platform": platform} if platform else {}), **({"place_id": place_id} if place_id else {}),
            # Sasha 408 · what AgAPI's prepare RECORDED (filled into their page or not; a human check) — the status words read these, never a guess
@@ -134,7 +135,7 @@ async def awaiting_word(account: Optional[str]) -> Optional[dict]:
     if not account:
         return None
     from app.agent import voice as V
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     for r in reversed(await prepared_pages(account)):
         if r.get("asked") or r.get("outcome"):
             continue
@@ -167,7 +168,7 @@ async def answer_word(account: str, key: str, booked: bool, how: str = "button")
         status, _j = await GW.api(account, "POST", f"/api/booking/links/{r['link_id']}/booked", {"how": how if how in ("button", "voice", "chat") else "button"})
         if status != 200:
             log.warning("[venues] the link's own record didn't take his word (%s)", status)
-    await _put_row(account, key, outcome="booked_by_you" if booked else "not_yet", said_at=datetime.now(timezone.utc).isoformat(), how=how)
+    await _put_row(account, key, outcome="booked_by_you" if booked else "not_yet", said_at=_CLOCK.real_now(timezone.utc).isoformat(), how=how)
     return {"ok": True, "say": V.BOOKED_BY_YOU if booked else V.NOT_YET}
 
 
@@ -289,7 +290,7 @@ async def _read(ctx, a: dict) -> dict:
     rungs = {r["rung"]: r for r in rd.get("rungs") or [] if r.get("available")}
     out = {"read_id": rd["read_id"], "country": rd.get("country"), "venue": venue, "facts": rd.get("facts") or [], "place_id": a.get("place_id"),
            "rungs": {k2: {"fact_index": r.get("fact_index"), "value": r.get("value")} for k2, r in rungs.items()},
-           **GW._hours_of(rd, datetime.now(timezone.utc)), "say": rd.get("say")}
+           **GW._hours_of(rd, _CLOCK.now(timezone.utc)), "say": rd.get("say")}
     _READS.setdefault(ctx.account, {})[k] = out
     return out
 
@@ -687,13 +688,13 @@ async def _contact_ask(ctx, a: dict, rd: dict, consent: dict) -> str:
     from booking_signer import contacts as CT
     sentence = consent.get("text") or CT.consent()["text"]
     prev = _ASKED.get(ctx.account)
-    if prev and prev["session"] == ctx.session and (datetime.now(timezone.utc) - prev["at"]).total_seconds() < ASK_WINDOW_S:
+    if prev and prev["session"] == ctx.session and (_CLOCK.real_now(timezone.utc) - prev["at"]).total_seconds() < ASK_WINDOW_S:
         return ("You've already asked for their booking name and mobile in this conversation — never ask again. If their message "
                 "gives them, call save_contact with exactly what they said, then hold_venue again (same booking). If not, say plainly "
                 "the venue can't be booked without a name and mobile, and that they can add them on /you.")
     wa_num = await _wa_number(ctx.account) if _wa(ctx) else None
     named = await _known_name(ctx.account)
-    _ASKED[ctx.account] = {"at": datetime.now(timezone.utc), "session": ctx.session, "said": str(ctx.user_said or ""),
+    _ASKED[ctx.account] = {"at": _CLOCK.real_now(timezone.utc), "session": ctx.session, "said": str(ctx.user_said or ""),
                            "country": rd.get("country") or a.get("country"), "name": named}
     if wa_num:
         what = ("their full name — the mobile will be this WhatsApp number (they can give another)" if not named else
@@ -743,7 +744,7 @@ async def save_contact(ctx, a: dict) -> dict:
         return await _save_booking_email(ctx, a["email"])
     asked = _ASKED.get(ctx.account) or {}
     fresh = asked.get("session") == ctx.session and asked.get("at") and \
-        (datetime.now(timezone.utc) - asked["at"]).total_seconds() < ASK_WINDOW_S
+        (_CLOCK.real_now(timezone.utc) - asked["at"]).total_seconds() < ASK_WINDOW_S
     texts = [said] + ([asked.get("said") or ""] if fresh else [])
     name = re.sub(r"\s+", " ", str(a.get("name") or "")).strip()[:80]
     if name and not _in_words(name, texts + ([asked.get("name") or ""] if fresh else [])):
@@ -852,7 +853,7 @@ async def hold_venue(ctx, a: dict) -> dict:
     rd = await _read(ctx, a)
     res = await _reservation(ctx, a, rd)   # a day / time that isn't one: when_invalid, as before (it names open_slot)
     at = res["when"].get("at") or ""   # Sasha 253 · G7 — none when the venue proposes
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     route = a.get("route")
     card = card_of(ctx.account, a.get("place_id"), a.get("name"))   # Sasha 213 · this venue's card, highlighted on screen
     if route == "no":
@@ -1160,7 +1161,7 @@ def _platform_question(ctx, held: dict, q: dict, venue: str, r: dict) -> dict:
            "how": "Say `ask` word for word — the options are buttons on their screen. Never choose for them. When they answer (a tap, or "
                   "their words naming ONE option), call book_venue for this same booking; nothing else is asked."}
     _HELD[ctx.account] = {**{k: v for k, v in held.items() if k not in ("out",)}, "rung": "platform_choice", "id": qid, "read_back_id": qid,
-                          "choice": q["choice"], "field": q["label"], "options": list(q["options"]), "asked_at": datetime.now(timezone.utc),
+                          "choice": q["choice"], "field": q["label"], "options": list(q["options"]), "asked_at": _CLOCK.real_now(timezone.utc),
                           "base": held.get("base") or held.get("same"), "failed_act": r.get("act_id"), "out": out}
     return out
 
@@ -1274,7 +1275,7 @@ def _alternatives(ctx, held: dict, r: dict, venue: str, alts: List[dict]) -> dic
            "how": "Say `ask` word for word — the options are taps on their screen; ONE tap books it. Never choose for them and never offer "
                   "their page. Typed words naming one option: call book_venue with them."}
     _HELD[ctx.account] = {**{k: v for k, v in held.items() if k not in ("out", "mandate_id")}, "rung": "alternatives", "id": aid,
-                          "read_back_id": aid, "alts": alts, "asked_at": datetime.now(timezone.utc), "failed_act": r.get("act_id"), "out": out}
+                          "read_back_id": aid, "alts": alts, "asked_at": _CLOCK.real_now(timezone.utc), "failed_act": r.get("act_id"), "out": out}
     return out
 
 
@@ -1408,7 +1409,7 @@ async def kanoe_whatsapp(ctx, a: dict, rd: dict, res: dict, at: str, now, card: 
 def _today(country: Optional[str]) -> date:
     from zoneinfo import ZoneInfo
     from booking_signer import venue_read as VR
-    return datetime.now(ZoneInfo((VR.COUNTRIES.get(str(country or "").upper()) or (None, None, None, "Europe/Madrid"))[3])).date()
+    return _CLOCK.now(ZoneInfo((VR.COUNTRIES.get(str(country or "").upper()) or (None, None, None, "Europe/Madrid"))[3])).date()
 
 
 def own_link(dec: Optional[dict], p: Optional[dict] = None) -> Optional[str]:
@@ -1536,7 +1537,7 @@ def opening_of(rd: dict, card: Optional[dict], now: Optional[datetime], country:
         read = rd
         if (card or {}).get("week"):
             read = {"facts": [{"kind": "hours", "source_kind": "site", "source_label": "their page", "evidence": {"week": card["week"]}}]}
-        st = H.status(read, now or datetime.now(timezone.utc), tz)
+        st = H.status(read, now or _CLOCK.now(timezone.utc), tz)
         if not st.get("known"):
             return None
         return {"open_now": bool(st.get("open_now")), **({"opens_at": str(st["opens_at"])[11:16]} if st.get("opens_at") else {})}
@@ -1853,7 +1854,7 @@ async def _act(ctx, rung: str, p: dict, rd: dict, res: dict, extra: Optional[dic
     from agapi.v0 import ToolError, claim
     GW = _API()
     venue = GW.plain_venue(rd["venue"])
-    held = {"rung": rung, "id": p["prepared_id"], "at": datetime.now(timezone.utc), "venue": rd["venue"],
+    held = {"rung": rung, "id": p["prepared_id"], "at": _CLOCK.real_now(timezone.utc), "venue": rd["venue"],
             "summary": GW.summary(res), "place_id": rd.get("place_id"), "country": rd.get("country") or (res.get("where") or {}).get("country"),
             "when": res["when"].get("at") or "", "party": res["how_many"]["count"], "sector": (res.get("what") or {}).get("category"),
             "prepared_id": p["prepared_id"], **(extra or {})}
@@ -1915,7 +1916,7 @@ def _hold(ctx, rung: str, rid: str, read_back: dict, rd: dict, res: dict, extra:
     # found live on /s2: a page route's read-back changed on every hold, so the yes never answered one they'd heard
     same = _same_words(read_back.get("lines") or [])
     at = prev["at"] if prev and (prev.get("sha") == read_back["sha256"] or (prev.get("same") == same and prev.get("rung") == rung)) \
-        else datetime.now(timezone.utc)
+        else _CLOCK.real_now(timezone.utc)
     _HELD[ctx.account] = {"rung": rung, "id": rid, "sha": read_back["sha256"], "at": at, "venue": rd["venue"], "summary": GW.summary(res),
                           "place_id": rd.get("place_id"), "country": rd.get("country") or (res.get("where") or {}).get("country"),   # 259 · its calendar zone
                           "when": res["when"].get("at") or "", "party": res["how_many"]["count"], "same": same,
@@ -2289,7 +2290,7 @@ async def confirm_number(ctx, held: dict, venue: str, act: str = "book_venue") -
     line = V.NUMBER_NOT_CONFIRMED
     if got.get("ok") and got.get("state") == "verified" and await VS.whatsapp_verified(ctx.account, ch["number_e164"]):
         # Sasha 311 · already verified (read back): the yes was refused for another reason (a stale tap) — his next yes sends it, by code
-        held["number_confirmed_at"] = datetime.now(timezone.utc).isoformat()
+        held["number_confirmed_at"] = _CLOCK.real_now(timezone.utc).isoformat()
         line = V.number_confirmed_line(venue)
     elif got.get("ok") and got.get("code"):
         ok = await GWS.STORE.put_code({"code": got["code"], "account_id": ctx.account, "consent_at": ch.get("consent_at") or GWS.NOW(),
@@ -2343,7 +2344,7 @@ async def _not_sent(ctx, held: dict, err: dict, venue: str) -> dict:
     from app.agent import voice as V
     if err.get("code") == "outside_instruction" and err.get("read_back_id") and err.get("lines"):
         held = {**{k: v for k, v in held.items() if k != "mandate_id"}, "read_back_id": err["read_back_id"], "sha": err["sha256"],
-                "lines": list(err["lines"]), "at": datetime.now(timezone.utc)}   # their yes, in a LATER turn, sends exactly these lines
+                "lines": list(err["lines"]), "at": _CLOCK.real_now(timezone.utc)}   # their yes, in a LATER turn, sends exactly these lines
         out = {"status": "awaiting_yes", "venue": venue, "route": held["rung"], "when": held.get("summary"), "booked": False,
                "read_back": _API().guest_lines("agapi", held["lines"]), "read_back_id": str(err["read_back_id"])[:80],
                "outside": err.get("outside"), "ask": V.outside_ask([o.get("why") for o in err.get("outside") or []]),
@@ -2433,7 +2434,7 @@ async def venue_bookings(account: str, include_cancelled: bool = False) -> List[
     if status >= 500 or status in (0, 408, 429):   # Sasha 215 · the records not answering is never "no bookings"
         from agapi.v0 import unreachable
         raise unreachable("store_unreachable")
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     acts: List[dict] = []
     from agapi import venue_submit as VS
     try:   # Sasha 254 · item 3 — the AgAPI sends, each with the venue's reply now (venue.booking_status), at most 5 s
@@ -2575,7 +2576,7 @@ async def _cancel_act(ctx, a: dict, held: Optional[dict], said: str, explicit_ye
             return {"status": "not_cancelled", "say": e["message"], **({"open": link, "page_url": link} if link else {})}
         raise _err(e["code"], e["message"])
     import hashlib as _hl   # the one-yes gate (CR 76) binds their yes to THIS read-back by its words
-    _CANCEL[ctx.account] = {**rb, "at": datetime.now(timezone.utc), "venue": venue, "date": row.get("date"), "time": row.get("time"),
+    _CANCEL[ctx.account] = {**rb, "at": _CLOCK.real_now(timezone.utc), "venue": venue, "date": row.get("date"), "time": row.get("time"),
                             "party": row.get("party"), "sha": _hl.sha256("\n".join(str(x) for x in rb["lines"]).encode()).hexdigest(),
                             **({"route": "platform", "reference": row.get("reference") or (act or {}).get("reference"),
                                 "platform": (act or {}).get("platform"), "place_id": (act or {}).get("place_id")} if plat else {})}

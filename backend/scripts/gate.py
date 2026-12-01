@@ -3,6 +3,7 @@ spa, spaces). Any failure → exit 1 → Railway keeps the old deploy. SASHA_FLI
 Sasha 198 · DETERMINISTIC: Duffel is replayed from recorded fixtures (scripts/duffel_fake.py) — a Duffel timeout, rate limit or
 withdrawn fare can no longer block a deploy. SASHA_GATE_DUFFEL=live runs it against Duffel TEST instead; the live suite also runs
 on a schedule (scripts/live_suite.py), alerting without blocking."""
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 import asyncio
 import os
 import sys
@@ -17,6 +18,12 @@ COST.install()
 # every new day, and every day's first deploy failed until they did.
 from booking_signer import model_gateway as _MG  # noqa: E402
 _MG.install()
+
+
+#: Sasha 431 · THE GATE'S DAY — the instant its recorded replies were made (deploy e01f47f7's recording run, 1 Dec 2026 ~15:40 UTC). The
+#: suites run on the one clock (sasha_clock) PINNED here, so a reply that acts with a date ("Saturday" → 2026-12-05) holds on every later
+#: deploy: no daily live re-fetch (row 2312's cause). Moved only together with a full re-record on the new day.
+GATE_DAY = __import__("datetime").datetime(2026, 12, 1, 15, 40, tzinfo=__import__("datetime").timezone.utc)
 
 
 def _replay_mode() -> None:
@@ -41,6 +48,9 @@ async def _clean_orphans(since) -> None:
 
 async def main() -> int:
     _replay_mode()   # Sasha 353
+    import sasha_clock as _CLK
+    _CLK.pin(GATE_DAY)   # Sasha 431 · the verdict's suites live on the gate's day; the proofs after it on the real one
+    print(f"gate: the clock is pinned to {GATE_DAY:%d %b %Y %H:%M} UTC — the day its recorded replies live on (Sasha 431)")
     # Sasha 257 · FIRST: can the model answer at all? An exhausted Anthropic credit stops the gate here, by name (and the founder is
     # told) — before, it failed 40 unrelated-looking checks and production went silent with nobody told
     from app.services import model_health as MH
@@ -69,7 +79,7 @@ async def main() -> int:
     from agapi import person_access as PA
     PA.RESOLVER = lambda account: {**PA.CLOSED, "mailboxes": [], "source": "gate"}
     from datetime import datetime, timezone
-    since = datetime.now(timezone.utc)
+    since = _CLOCK.real_now(timezone.utc)
     if os.getenv("SASHA_GATE_DUFFEL", "fixtures") != "live":
         from scripts import duffel_fake
         duffel_fake.install()
@@ -109,14 +119,22 @@ async def main() -> int:
             await VS.probe("5 ·", int(os.getenv("SASHA_GATE_LOOP5_RUNS", "6")))
         except Exception as e:
             print(f"loop 5 probe: ⚠ {type(e).__name__}: {e}")
-    if not bad and not live:   # Sasha 353 / 431 · every reply came from the record: the voice proof (a live booking) waits for a run that
-        print("voice proof: skipped — every model reply came from the record (it runs when a run goes live)")   # goes live
-    elif not bad:   # Sasha 321 · after the verdict, never part of it: one voice-avatar booking at the test venue on the REAL sandbox
+    _CLK.release()   # Sasha 431 · the proofs below book and pay on the REAL day (the sandbox and Stripe live on it)
+    if not bad:   # Sasha 321 · after the verdict, never part of it: one voice-avatar booking at the test venue on the REAL sandbox —
+        # Sasha 431 · on every deploy, but never inside AgAPI's R10 gap to the same venue (the gates share one sandbox account)
         from scripts import voice_proof
-        try:
-            await voice_proof.run(real_call, real_engine)
-        except Exception as e:
-            print(f"voice proof: ⚠ {type(e).__name__}")
+        from agapi.booking_rules import booking_rules as _BR
+        last = await _MGl.last_voice_proof()
+        gap = _BR.MIN_MINUTES_BETWEEN_CALLS_SAME_VENUE
+        if last is not None and (_CLK.real_now(last.tzinfo) - last).total_seconds() < gap * 60:
+            print(f"voice proof: skipped — the last one was {int((_CLK.real_now(last.tzinfo) - last).total_seconds() // 60)} min ago, "
+                  f"inside AgAPI's R10 ({gap} min to the same venue)")
+        else:
+            try:
+                await voice_proof.run(real_call, real_engine)
+                await _MGl.mark_voice_proof()
+            except Exception as e:
+                print(f"voice proof: ⚠ {type(e).__name__}")
     if not bad:   # Sasha 327 · after the verdict, never part of it: pay in one tap on Stripe TEST (its own test cards)
         from scripts import pay_proof
         try:

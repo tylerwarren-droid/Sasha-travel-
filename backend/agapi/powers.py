@@ -9,6 +9,7 @@ so a partner and Sasha get exactly the same read-back, the same bytes and the sa
          nothing leaves the user's account, so no Approval. Evidence = the event's sha256.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import json
@@ -154,7 +155,7 @@ def sequence_of(changed_at: Optional[str]) -> int:
     try:
         t = datetime.fromisoformat(str(changed_at).replace("Z", "+00:00"))
     except (TypeError, ValueError):
-        t = datetime.now(timezone.utc)
+        t = _CLOCK.real_now(timezone.utc)
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
     return max(1, int((t - datetime(2026, 1, 1, tzinfo=timezone.utc)).total_seconds() // 60))

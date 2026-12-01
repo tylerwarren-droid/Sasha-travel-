@@ -13,6 +13,7 @@ This module intentionally does NOT create live airline orders. Search is the fir
 integration step; order creation needs real passenger data and an explicit customer-payment
 flow. Duffel offers are revalidated before booking in the eventual order path.
 """
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import json
@@ -81,7 +82,7 @@ async def _extract_search(message: str, context: str = "", dest_hint: str = "") 
     """
     from app.services.llm import client, FAST_MODEL, cached_system
 
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     system = f"""Extract a flight-search request from the conversation.
 Today is {today}. Resolve explicit relative dates such as "next Friday" against today.
 Do NOT invent an origin, destination, departure date, return date, cabin, or party size.
@@ -274,7 +275,7 @@ def _card(offer: dict) -> Optional[dict]:
 def card_has_live_offer(card: dict, *, safety_seconds: int = 90) -> bool:
     if not isinstance(card, dict) or card.get("_provider") != "duffel":
         return True
-    now = datetime.now(timezone.utc) + timedelta(seconds=safety_seconds)
+    now = _CLOCK.real_now(timezone.utc) + timedelta(seconds=safety_seconds)
     for option in card.get("options") or []:
         exp = option.get("expires_at")
         if not exp:

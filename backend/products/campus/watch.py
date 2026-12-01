@@ -7,6 +7,7 @@ in the sandbox), so outside that window the news waits: it's sent in reply to th
 health route reports it as held.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import calendar
@@ -67,7 +68,7 @@ async def tick(now: Optional[datetime] = None, reader: Optional[SL.Reader] = Non
         state = case["state"]
         if sent and all(r == "sent" for r in sent):
             state["watch"]["open"] = False
-            state["watch"]["told_at"] = (now or datetime.now(timezone.utc)).isoformat()
+            state["watch"]["told_at"] = (now or _CLOCK.real_now(timezone.utc)).isoformat()
             told += 1
         else:
             state["watch"]["held"] = sent

@@ -243,6 +243,12 @@ Stage B — re-apply the one conversation record (`python3 backend/scripts/stage
 voice page read and write the ONE record, never the page's history; refuses loudly if an anchor moved; tests/test_s392_this_request_only
 fails without it), CORS (command above), the booking hand-off (above), THEN the booking drafts (above, after the hand-off), the chat booking (above), the booking mount (below), the reservations insertion (below), the onboarding honesty (`python3 frontend/scripts/stage_b_onboarding_honesty.py`, S-62: Go Live never shows success for a refused save; refuses loudly if an anchor moved; the prebuild fails without it) and the onboarding sign-in gate (see Repo-only files), then import test.
 
+Stage B — the ONE clock (Sasha 431): every read of the time goes through backend/sasha_clock.py, and its name says whether it is the
+day as the person lives it (now/today — pinned by the deploy gate) or the machine's time (real_now/real_today). A CTO drop brings back
+datetime.now / utcnow / date.today in backend/app: convert them, and put backend/app's lived reads back, with
+    cd ~/Projects/sasha-travel/backend && python3 scripts/stage_b_clock_431.py && python3 scripts/stage_b_clock_431.py --check
+It REFUSES, loudly, if a lived read's line moved; tests/test_s431_one_clock.py fails if any direct clock read is left.
+
 Stage B LAST STEP — the ONE request client (Sasha 348). Every request a page makes goes through frontend/lib/request.ts; the prebuild
 REFUSES any direct fetch( / EventSource / WebSocket / sendBeacon / XMLHttpRequest / axios anywhere in the frontend, and any catch that
 tells nobody. A CTO drop arrives with his own fetch( and axios: move them, mechanically, AFTER every other Stage B step:

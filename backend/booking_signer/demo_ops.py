@@ -11,6 +11,7 @@
                                           question closed, the demo shop's orders cleared. Real bookings are untouched.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import time
@@ -29,7 +30,7 @@ from .store import StorageUnavailable
 log = logging.getLogger("booking_signer.demo_ops")
 router = APIRouter(prefix="/ops/demo", tags=["booking-ops"])
 TEST_VENUE = "Sasha Test Venue"
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 
 def _refuse(status: int, rule: str, message: str) -> JSONResponse:

@@ -7,6 +7,7 @@ us (initial or renewal) is kept as THEIR answer for the checklist — it is neve
 The model is never called here (documents sent as photos: M3, docread.py).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import os
@@ -331,7 +332,7 @@ def claims(pend: dict, body: str, payload: str, media: list) -> bool:
         from .. import itinerary as IT
         from datetime import date as _date
         return bool(re.search(r"(?i)\b(booked|appointment|cita|consulate|consulado|tie|huellas?)\b", t)) and \
-            IT.parse_day_time(t, _date.today()) is not None
+            IT.parse_day_time(t, _CLOCK.today()) is not None
     return False
 
 

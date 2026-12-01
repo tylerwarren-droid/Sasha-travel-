@@ -15,6 +15,7 @@ email …" — while 1 of 7 was booked, 6 of 7 named, and "part of the trip is b
                        (rules "itinerary:<member>") — "sent" is said only from that record
   report_url / page    the report's own page: a signed link (like the calendar's .ics), served from the list as it is now"""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import base64
 import hashlib
@@ -161,7 +162,7 @@ async def invited(account: str, movement_id: str, names: List[str], rows: List[D
     ids = {r["name"]: str(r.get("member_id")) for r in rows if r.get("member_id")}
     for n in names:
         if ids.get(n):
-            await G.store().set_rule(account, movement_id, f"invite:{ids[n]}", {"at": datetime.now(timezone.utc).isoformat()})
+            await G.store().set_rule(account, movement_id, f"invite:{ids[n]}", {"at": _CLOCK.real_now(timezone.utc).isoformat()})
 
 
 # ── the send record: each itinerary emailed, kept on the trip (one key per traveller) ─────────────────────────────────────
@@ -207,7 +208,7 @@ async def send_itineraries(account: str, mv: Dict[str, Any], rows: List[Dict[str
             got = {"sent": False, "why": type(e).__name__}
         if got.get("sent"):
             try:
-                await G.store().set_rule(account, mv["id"], SENT_KEY + mid, {"at": datetime.now(timezone.utc).isoformat(), "to": _mask(email)})
+                await G.store().set_rule(account, mv["id"], SENT_KEY + mid, {"at": _CLOCK.real_now(timezone.utc).isoformat(), "to": _mask(email)})
             except Exception as e:   # sent but not recorded: never said as sent (the record is the claim), logged loudly
                 log.error("[group_report] %s's itinerary went but wasn't recorded: %s", name, type(e).__name__)
                 out["not_sent"].append(name)

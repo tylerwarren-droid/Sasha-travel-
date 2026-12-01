@@ -21,6 +21,7 @@ module can cause a real booking.
 ⚠ Every refusal answers with its rule by name. Storage that is missing answers 503, never a silent drop.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import secrets
@@ -103,7 +104,7 @@ _trains.STORE = _trains.PostgresTrainStore(STORE)   # Sasha 327 · a train on th
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return _CLOCK.real_now(timezone.utc)
 
 
 def _refuse(status: int, rule: str, message: str) -> JSONResponse:

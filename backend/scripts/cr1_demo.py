@@ -18,6 +18,7 @@ campus visits CR 1 added to its bookings, and a product mode left open on its Wh
 CampusMe student details (to show the five questions again). Nothing else of the account's is touched.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import argparse
 import asyncio
@@ -124,7 +125,7 @@ async def _clean_own(account: str, before: dict) -> dict:
             return int(a.split()[-1]), int(b.split()[-1]) + int(d.split()[-1]), int(calls.split()[-1])
     n_cases, n_visits, n_calls = await BR.STORE._run(go)
     n_vault = 0
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     for m in await VC.STORE.list(account):
         if str(m["id"]) not in before["vault"] and is_profile(m):
             if await VC.STORE.revoke(account, m["id"], now):
@@ -171,7 +172,7 @@ async def _setup(account: str):
     CR.HTTP = fake_bland
     GW._spawn = lambda coro: coro.close()                       # no call watcher: there is no call to watch
     key = GW.wa_key(NUMBER)
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     await GW.STORE.link({"account_id": account, "wa_id_sha256": key, "number_e164": NUMBER, "linked_at": now, "consent_at": now,
                          "consent_wording_version": "v3", "consent_text_sha256": GW.consent("v3")["sha256"]})
     return GW, key
@@ -561,7 +562,7 @@ async def rehearse(n: int, account_name: str = "demo", only: Optional[str] = Non
     cleaned = await _clean_own(account, before)
     print("cleaned up its own rows: " + ", ".join(f"{k} {v}" for k, v in cleaned.items()), flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    stamp = _CLOCK.real_now(timezone.utc).strftime("%Y%m%d-%H%M")
     f = OUT / f"rehearsal-{n}{'-' + only if only else ''}-{stamp}.md"
     room = sum(r["room_s"] for r in rows)
     lines = [f"# CR 1 rehearsal {n} — {stamp} UTC", "",
@@ -640,8 +641,8 @@ async def reset(what: str, account_name: str, vault: bool) -> None:
         n = 0
         for m in await VC.STORE.list(account):
             if is_profile(m):
-                if await VC.STORE.revoke(account, m["id"], datetime.now(timezone.utc)):
-                    await VC.STORE.event(account, m["id"], "revoked", {"by": "cr1_demo reset"}, datetime.now(timezone.utc))
+                if await VC.STORE.revoke(account, m["id"], _CLOCK.real_now(timezone.utc)):
+                    await VC.STORE.event(account, m["id"], "revoked", {"by": "cr1_demo reset"}, _CLOCK.real_now(timezone.utc))
                     n += 1
         got["CampusMe vault items revoked"] = n
     linked = await BR.STORE._run(lambda c: c.fetchval(
@@ -666,7 +667,7 @@ async def showcase() -> None:
     from products.campus import handover as HV, request as RQ, schools as SC, turn as CT
     from products.relocation import after as AF, checker as CK, ex01 as E, facts as F, turn as RT
     await ST.choose(BR.STORE)
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     a = RQ.parse("Yale in November for my son", now.date())
     f = (await CT.find(a, now.date()))[0]
     if not f["sessions"]:

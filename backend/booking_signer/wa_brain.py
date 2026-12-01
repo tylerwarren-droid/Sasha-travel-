@@ -16,6 +16,7 @@ got the canned "On WhatsApp I can book, change or cancel… for anything else, o
   · reset the demo (founder only, after a yes): the TEST bookings and the places added on the demo are cleared.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import re
@@ -634,7 +635,7 @@ async def reset_demo(account: str, dry: bool) -> dict:
                                    [r["id"] for r in stray])
             # the reset's marker (a cancelled row, never a tab): product tabs stay hidden until that product is used again
             await conn.execute("insert into trips (owner_id, title, status, destinations) values ($1, $2, 'cancelled', $3)",
-                               a, RESET_MARK, {"demo_reset_at": datetime.now(timezone.utc).isoformat()})
+                               a, RESET_MARK, {"demo_reset_at": _CLOCK.real_now(timezone.utc).isoformat()})
         return len(saved), len(stray)
     saved_n, stray_n = await run(clean)
 

@@ -25,6 +25,7 @@ Browserbase: sessions in eu-central-1 (Frankfurt), recording and logging OFF, 10
 REAL guests are refused unless BROWSERBASE_DPA=signed is set (the founder's switch, after signing).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import hashlib
@@ -57,7 +58,7 @@ VIEWPORT = {"width": 390, "height": 844}            # a phone: most guests open 
 RETURN_HOSTS = ("kanoe.ai", "wa.me", "whatsapp.com")   # "back to Sasha" goes only to her own places
 HANDOVERS: Dict[str, Dict[str, Any]] = {}          # this server's hand-overs (one worker); outcomes also go to the form store
 ON_BOOKED: List[Callable[[dict], Awaitable[Any]]] = []   # Sasha's channels register here: "✅ Booked" on WhatsApp / the chat
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 CLOCK = time.monotonic
 
 # a payment step, by field or by frame — never through a browser we host (PCI)

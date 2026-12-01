@@ -22,6 +22,7 @@ The venue list is Overture Places (CDLA Permissive 2.0 / Apache 2.0), release OV
 from Overture's own divisions data in the same release — a box with provenance, never a recalled one.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import argparse
 import asyncio
@@ -237,7 +238,7 @@ async def read_host(http, v: Venue, resolve) -> Tuple[dict, List[dict]]:
         html = (resp.text or "")[:MAX_BYTES] if "html" in resp.headers.get("content-type", "") else ""
         entry = {"url": final, "status": resp.status_code, "bytes": len(html),
                  "sha256": hashlib.sha256(html.encode("utf-8", "replace")).hexdigest() if html else None,
-                 "fetched_at": datetime.now(timezone.utc).isoformat()}
+                 "fetched_at": _CLOCK.real_now(timezone.utc).isoformat()}
         if resp.status_code == 200 and html:
             entry["fragments_gz"] = gzip.compress(json.dumps(fragments(html)).encode())
             if url == base:
@@ -290,7 +291,7 @@ async def run() -> None:
     from .venue_read import _resolve
 
     run_id = str(uuid.uuid4())
-    started = datetime.now(timezone.utc)
+    started = _CLOCK.real_now(timezone.utc)
     con = duckdb.connect()
     rng = random.Random(SAMPLE_SEED)
     venues: List[Venue] = []
@@ -327,7 +328,7 @@ async def run() -> None:
                 await store_host(db, run_id, v, log, pages)
 
         await asyncio.gather(*(one(v) for v in venues))
-    await db.execute("update measure_runs set finished_at = $2, hosts = $3 where run_id = $1", uuid.UUID(run_id), datetime.now(timezone.utc), len(venues))
+    await db.execute("update measure_runs set finished_at = $2, hosts = $3 where run_id = $1", uuid.UUID(run_id), _CLOCK.real_now(timezone.utc), len(venues))
     await db.close()
     print(f"[measure] run {run_id}: {len(venues)} hosts read", flush=True)
 

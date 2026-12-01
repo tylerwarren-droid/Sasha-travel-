@@ -16,6 +16,7 @@ POST /api/agent/turn {message, history, session_id} → text/event-stream:
   · {"type":"done","text","guard":[...],"ms":{...}}
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import hashlib
@@ -747,7 +748,7 @@ async def quote_args(client, tool: dict, msgs: List[dict]) -> Optional[dict]:
     t = {k: tool[k] for k in ("name", "description", "input_schema") if k in tool}
     try:
         r = await client.messages.create(model=QUOTE_ARGS_MODEL, max_tokens=300, tools=[t], tool_choice={"type": "tool", "name": t["name"]},
-                                         system=(f"Today is {_date.today().isoformat()}. Fill this tool's arguments for the person's LAST message, "
+                                         system=(f"Today is {_CLOCK.today().isoformat()}. Fill this tool's arguments for the person's LAST message, "
                                                  "from the conversation: the booking they mean (its name, trip or leg) and what they want it "
                                                  "changed to. Leave out approval. Dates are YYYY-MM-DD. An id only if one appears in the "
                                                  "conversation; leave out anything you don't know — never a placeholder."),
@@ -1094,7 +1095,7 @@ async def turn(account: str, message: str, history: List[dict], session: Optiona
 
     def system_now() -> list:
         # Sasha 205 · PROMPT CACHING: her persona is the same every call (cached); the rest is per turn
-        extra = system_prompt(datetime.now(timezone.utc))[len(P.AGENT_SYSTEM):]
+        extra = system_prompt(_CLOCK.now(timezone.utc))[len(P.AGENT_SYSTEM):]
         base = P.AGENT_SYSTEM
         if surface != "s2" and s1_parity():   # Sasha 241 · S2's capability lines on /next, in the CACHED part (S1 keeps its "Who she is")
             from app.agent import s2 as S2
@@ -1884,7 +1885,7 @@ async def agent_timing(request: Request):
         _MS.client(str(b.get("tid")), b, await acting(request))
         return {"ok": True}
     row = {k: b.get(k) for k in ("session", "first_sound_ms", "full_answer_ms", "first_sound_kind", "engine_first_text_ms", "tools")}
-    row["at"] = datetime.now(timezone.utc).isoformat()
+    row["at"] = _CLOCK.real_now(timezone.utc).isoformat()
     TIMINGS.append(row)
     del TIMINGS[:-200]
     log.warning("[agent-timing] %s", json.dumps(row))
@@ -1906,7 +1907,7 @@ async def over_budget(account: str) -> Optional[str]:
     from booking_signer import basket as BK, guest_accounts as GA
     if GA.founder(account) or BK._run() is None:
         return None
-    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    day = _CLOCK.real_now(timezone.utc).strftime("%Y-%m-%d")
     try:
         from agapi import person_access as PA
         cap = DAILY_BUDGET["turns"] if PA.cached(account).get("mode") == "live" else DAILY_BUDGET["new_turns"]   # the ONE record decides
@@ -2025,7 +2026,7 @@ async def _photo_turn(account: str, photos: list, message: str) -> tuple:
     import base64 as _b64
     from booking_signer import wa_agent as WA
     from agapi.v0 import explicit_yes
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     held = _PHOTO_SCAN.get(account)
     if held and (now - held["at"]).total_seconds() > 600:
         _PHOTO_SCAN.pop(account, None)

@@ -12,6 +12,7 @@ Deleted by Sasha 378: decide_for / redecide / ctx_for / channels_of / page_of / 
 CHOICES / CALL_CHOICES / legacy_decision / legacy_ladder / as_v1 — Sasha's own decider over its own channel read.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import time as _time
@@ -88,7 +89,7 @@ def booking_words(venue: Optional[str], party: Any, local_at: Optional[str], cou
         from booking_signer import venue_read as V
         tz = ZoneInfo((V.COUNTRIES.get(str(country or "").upper()) or (None, None, None, "Europe/Madrid"))[3])
         at = datetime.fromisoformat(str(local_at)[:16])
-        today = (now or datetime.now(timezone.utc)).astimezone(tz).date()
+        today = (now or _CLOCK.now(timezone.utc)).astimezone(tz).date()
         gap = (at.date() - today).days
         day = "today" if gap == 0 else "tomorrow" if gap == 1 else at.strftime("%a %d %b")
         time_ = at.strftime("%H:%M")

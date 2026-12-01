@@ -1,5 +1,6 @@
 """CR 4 · the health conversation on WhatsApp. See __init__.py for the line it keeps (S-77). The model is never called."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from products import tools as TL  # CR 165 · another tool is pointed to by the Menu, never its word
 
 import hashlib
@@ -515,7 +516,7 @@ async def _new_reminders(ctx: dict, t: str) -> None:
 async def due(now: Optional[datetime] = None) -> int:
     """Daily, with the other products' jobs: send each health reminder whose day has come (in-session only)."""
     from booking_signer import guest_whatsapp as GW
-    now = now or datetime.now(MADRID)
+    now = now or _CLOCK.now(MADRID)
     sent = 0
     for c in await ST.STORE.of_product("health"):
         st = c["state"]
@@ -561,9 +562,9 @@ def claims(pend: dict, body: str, payload: str, media: list) -> bool:
         return bool(re.search(r"(?i)\bcall|llam|online|web|internet|\bgo\b|myself|walk", t))
     if step in ("ci_when", "ci_booked"):
         from . import cita as CI
-        return CI.when(t, datetime.now(MADRID)) is not None
+        return CI.when(t, _CLOCK.now(MADRID)) is not None
     if step == "ci_call_when":
-        return parse_when(t, datetime.now(MADRID)) is not None
+        return parse_when(t, _CLOCK.now(MADRID)) is not None
     if step in ("ts_doc", "ts_back"):
         return bool(media) or bool(re.fullmatch(r"(?i)\s*demo\s*", t)) or payload.startswith("hx:ts:rx:")
     if step == "ts_confirm":
@@ -581,11 +582,11 @@ def claims(pend: dict, body: str, payload: str, media: list) -> bool:
     if step == "choose":
         return bool(re.match(r"^\s*[1234]\b", t) or re.search(r"(?i)\bprivate|privad|public|sermas|p[uú]blic|new|nuev|tarjeta|health card|\bdni\b|passport", t))
     if step == "when":
-        return parse_when(t, datetime.now(MADRID)) is not None
+        return parse_when(t, _CLOCK.now(MADRID)) is not None
     if step in ("pub_offer", "sermas_wait"):
         from .. import itinerary as IT
         return (step == "pub_offer" and bool(re.fullmatch(r"(?i)demo", t))) or \
-            (bool(_BOOKED.search(t)) and IT.parse_day_time(t, datetime.now(MADRID).date()) is not None)
+            (bool(_BOOKED.search(t)) and IT.parse_day_time(t, _CLOCK.now(MADRID).date()) is not None)
     if step == "sermas_add":
         return YS.is_yes(t) or bool(re.match(r"(?i)^\s*no\b", t))
     if step == "padron_date":

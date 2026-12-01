@@ -13,6 +13,7 @@ Taps come back as the same turns /s2 sends:
 Never a card on "your screen": every card is text (and, where it helps, its /s2 page).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import os
@@ -367,7 +368,7 @@ def drawn(ev: dict) -> bool:
     from . import guest_whatsapp as GW
     out = GW.Out()
     try:
-        render(ev, out, {}, datetime.now())
+        render(ev, out, {}, _CLOCK.now())
     except Exception as e:   # a payload the renderer can't read is not drawn (and said in the log, never counted as shown)
         log.warning("[wa_agent] a %s card couldn't be drawn: %s", ev.get("kind"), type(e).__name__)
         return False

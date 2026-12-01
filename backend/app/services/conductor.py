@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 import asyncio
 import json
 import os
@@ -2294,12 +2295,12 @@ async def conduct(
         _sm = _wbp.START.match(user_message or "")
         _said = None
         if _sm and _sm["rest"].strip():
-            _said, _one = await _wbp.web_start(user_id, _sm["rest"], _dtk.now(_tzk.utc))
+            _said, _one = await _wbp.web_start(user_id, _sm["rest"], _CLOCK.real_now(_tzk.utc))
             if _one:
                 return {**_one, "messages": list(conversation_history) + [{"role": "user", "content": user_message},
                                                                        {"role": "assistant", "content": _one["response"]}]}
         elif _wbp.PARK.search(user_message or ""):
-            _said = await _wbp.web_park(user_id, conversation_history, _dtk.now(_tzk.utc))
+            _said = await _wbp.web_park(user_id, conversation_history, _CLOCK.real_now(_tzk.utc))
         if _said:
             return {"response": _said, "intents": ["booking"], "photos": [], "tools_used": [], "links": [], "hotels": [], "bookings": [],
                     "itinerary": None, "action": None, "booking_ref": None, "itinerary_id": None, "payment_item": None, "saved_card": None,
@@ -2324,7 +2325,7 @@ async def conduct(
             _rd = dict(_handoff.get("reservation_draft") or {})
             _parts = dict(_rd.get("parts") or {})
             try:
-                await _wb._ordinal_day({"account": user_id, "now": _dtw.now(_tzw.utc)}, _f, _parts, user_message)
+                await _wb._ordinal_day({"account": user_id, "now": _CLOCK.real_now(_tzw.utc)}, _f, _parts, user_message)
                 if not _f.get("country") and _f.get("where"):   # a city on the trip: the trip's country (Google needs it, see find_venues)
                     from booking_signer import plan_store as _ps_c  # noqa: E402
                     _p = await _ps_c.latest(user_id, f"{_f['where']} {user_message}")
@@ -2351,7 +2352,7 @@ async def conduct(
     try:
         from datetime import datetime as _dt, timezone as _tz  # noqa: E402
         from booking_signer.hotel_web import web_turn as _hotel_web  # noqa: E402
-        _stay = await _hotel_web(user_message, user_id, _dt.now(_tz.utc))
+        _stay = await _hotel_web(user_message, user_id, _CLOCK.now(_tz.utc))
     except Exception as e:   # never a silent failure, never a stopped chat
         print(f"[Conductor] hotel stay failed: {type(e).__name__}: {e}")
         _stay = None
@@ -2750,7 +2751,7 @@ async def conduct(
             from booking_signer import plan_store as _ps  # noqa: E402
             from datetime import datetime as _dtp, timezone as _tzp  # noqa: E402
             _said = " | ".join([user_message] + [str(h.get("content") or "") for h in reversed(conversation_history or []) if h.get("role") == "user"])
-            itinerary["trip_id"] = await _ps.save(user_id, itinerary, _said, _dtp.now(_tzp.utc))   # the dates, newest words first
+            itinerary["trip_id"] = await _ps.save(user_id, itinerary, _said, _CLOCK.real_now(_tzp.utc))   # the dates, newest words first
 
     # Step 5 — Merge responses
     if len(agent_responses) == 0:
@@ -2899,7 +2900,7 @@ async def conduct(
                     from datetime import datetime, timedelta
                     _plan_words = " ".join([str(m.get("content") or "") for m in (conversation_history or [])
                                             if isinstance(m, dict) and m.get("role") == "user"] + [user_message or ""])
-                    _st, _en = _ps189.dates_of(_plan_words, _n, datetime.now().date())
+                    _st, _en = _ps189.dates_of(_plan_words, _n, _CLOCK.today())
                     _first_city = next((d.get("city") for d in _days if d.get("city")), None)
                     if _st and _first_city:
                         # Sasha 199 · EU's script (4, 5): the plan, then the flights at once — the cards carry the details

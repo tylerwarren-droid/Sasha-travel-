@@ -19,6 +19,7 @@ On each call, in order:
   5 THE METER — every call's usage, by model, caller (module) and account, added to the day's record and logged.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import contextvars
@@ -75,7 +76,7 @@ STORE: Any = None   # tests replace it: an object with async load(day, proc) -> 
 
 
 def _today() -> str:
-    return datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
+    return _CLOCK.real_now(ZoneInfo("Europe/Madrid")).date().isoformat()
 
 
 def _acct_key(account: Optional[str]) -> str:
@@ -337,6 +338,16 @@ class _PgReplays:
             f"gate_pass:{build}", json.dumps({"build": build}), os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:12]))
 
 
+    async def last_voice_proof(self) -> Optional[datetime]:
+        """Sasha 431 · when the gate's voice proof last booked on the sandbox (on the gate's own pass records)."""
+        return await _db(lambda c: c.fetchval("select max((data->>'voice_proof_at')::timestamptz) from sasha_measures "
+                                              "where id like 'gate_pass:%' and data ? 'voice_proof_at'"))
+
+    async def mark_voice_proof(self, build: str) -> None:
+        await _db(lambda c: c.execute("update sasha_measures set data = data || jsonb_build_object('voice_proof_at', now()) where id = $1",
+                                      f"gate_pass:{build}"))
+
+
 #: Sasha 383 · the kinds sasha_measures' CHECK (sasha_measures_kind_check, in the database) accepts — every insert's kind is one of them
 #: (tests/test_s383_gate_pass_mark holds every literal kind written to the table against this list)
 MEASURE_KINDS = ("turn", "client", "booking", "daily", "avatar", "model_day", "model_replay")
@@ -359,7 +370,7 @@ _ISO_DAY = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 def recorded_on() -> str:
     """Sasha 386 · the day a recording is made (Europe/Madrid, the gate's day)."""
     from zoneinfo import ZoneInfo
-    return __import__("datetime").datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
+    return _CLOCK.now(ZoneInfo("Europe/Madrid")).date().isoformat()
 
 
 def dated(got: Any) -> bool:
@@ -402,6 +413,18 @@ async def mark_build_passed() -> None:
     b, store = build(), _replays()
     if b and hasattr(store, "mark_passed"):
         await store.mark_passed(b)
+
+
+async def last_voice_proof() -> Optional[datetime]:
+    """Sasha 431 · the gate's last voice proof on the sandbox (None: none recorded, or no store that keeps it)."""
+    store = _replays()
+    return await store.last_voice_proof() if hasattr(store, "last_voice_proof") else None
+
+
+async def mark_voice_proof() -> None:
+    b, store = build(), _replays()
+    if b and hasattr(store, "mark_voice_proof"):
+        await store.mark_voice_proof(b)
 
 
 async def _record(key: str, msg: Any, kw: Optional[dict] = None) -> None:

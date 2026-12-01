@@ -13,6 +13,7 @@ The phone rung is call_routes.py: `POST /api/booking/calls` now also takes `read
 never a booking platform); an email is capped at SASHA_EMAILS_PER_DAY (default 5) across everyone, as calls are at 3.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import logging
@@ -58,7 +59,7 @@ RESOLVE = V._resolve
 
 
 def NOW() -> datetime:
-    return datetime.now(timezone.utc)
+    return _CLOCK.real_now(timezone.utc)
 
 
 def email_cap() -> int:

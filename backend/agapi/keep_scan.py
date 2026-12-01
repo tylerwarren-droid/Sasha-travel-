@@ -11,6 +11,7 @@ in this process only until Confirm (10 minutes), then go to the Keep or are drop
     POST /keep/scan/{token}/discard  → dropped
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import base64
 import json
@@ -104,7 +105,7 @@ def parse_td3(line1: str, line2: str) -> Dict[str, str]:
         raise ScanRefused("mrz_check_failed", "The passport's sex didn't read cleanly — take another photo.")
     try:
         yy = int(dob[0:2])
-        born = date((1900 if yy > date.today().year % 100 else 2000) + yy, int(dob[2:4]), int(dob[4:6]))
+        born = date((1900 if yy > _CLOCK.today().year % 100 else 2000) + yy, int(dob[2:4]), int(dob[4:6]))
     except ValueError:
         raise ScanRefused("mrz_check_failed", "The date of birth didn't read cleanly — take another photo.") from None
     surname, _, given = l1[5:].partition("<<")
@@ -164,7 +165,7 @@ def _values(kind: str, got: dict) -> Dict[str, str]:
 
 
 def _sweep() -> None:
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     for t in [t for t, p in _PENDING.items() if now - p["at"] > PENDING_TTL]:
         _PENDING.pop(t, None)
 
@@ -184,7 +185,7 @@ async def scan(account: str, kind: str, image: bytes, media_type: str) -> dict:
     values = _values(kind, got)
     _sweep()
     token = secrets.token_urlsafe(18)
-    _PENDING[token] = {"account": account, "kind": kind, "values": values, "at": datetime.now(timezone.utc)}
+    _PENDING[token] = {"account": account, "kind": kind, "values": values, "at": _CLOCK.real_now(timezone.utc)}
     masked = K.mask(kind, values)
     shown = [masked] + ([f"Expires {values['expires_on'][:7]}"] if kind == "passport" else [])
     return {"token": token, "kind": kind, "masked": masked, "shown": shown,

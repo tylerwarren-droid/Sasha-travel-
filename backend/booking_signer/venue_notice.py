@@ -13,6 +13,7 @@ Their words decide: "held" / "changed" only when the venue says so (the call's r
 isn't possible yet (WhatsApp's first-contact rule), and the read-back never offers it.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -29,7 +30,7 @@ from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.venue_notice")
 router = APIRouter(prefix="/reservations", tags=["booking-notice"])
-NOW = lambda: datetime.now(timezone.utc)   # noqa: E731
+NOW = lambda: _CLOCK.real_now(timezone.utc)   # noqa: E731
 KINDS = ("late", "change")
 _HM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 

@@ -13,6 +13,7 @@ the ONE route (agapi_route.client_for("venues", account) inside agapi_route.acti
 
 Never the person's card; their name / phone / email only to prepare_booking (AgAPI keeps them 24 h, for that booking only)."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR, OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -804,7 +805,7 @@ def wa_line(a: dict, state: str) -> str:
     if state == "stopped":
         return V.wa_stopped_line(venue)
     if state == "confirmed" and len(when) >= 16:
-        return V.wa_yes_line(venue, V.day_words(when, datetime.now(timezone.utc).date()), when[11:16], a.get("party"))
+        return V.wa_yes_line(venue, V.day_words(when, _CLOCK.now(timezone.utc).date()), when[11:16], a.get("party"))
     if state == "proposed":   # the time THEY offered, from their words (data), else "another time"
         m = re.search(r"\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b", str(a.get("words") or ""))
         return V.wa_offered_line(venue, f"{int(m.group(1)):02d}:{m.group(2)}" if m else None)

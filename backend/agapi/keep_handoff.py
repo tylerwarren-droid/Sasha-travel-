@@ -12,6 +12,7 @@ the account's open pages hear `keep_added` (live_events) and /next carries on: "
 In this process only, like keep_scan's readings (one worker, R3): a restart forgets an open code — the page offers a new one.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import base64
 import logging
@@ -20,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
 
 log = logging.getLogger("agapi.keep_handoff")
-NOW = lambda: datetime.now(timezone.utc)   # noqa: E731
+NOW = lambda: _CLOCK.real_now(timezone.utc)   # noqa: E731
 TTL = timedelta(minutes=10)
 MAX_SCANS = 6
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # no 0/o, 1/l/i: typed from a screen if the camera won't

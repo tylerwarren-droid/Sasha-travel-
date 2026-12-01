@@ -10,6 +10,7 @@ is listed in `unavailable` — never a silently shorter list.
     GET /api/agent/activity  the /activity screen (signed in; the account's own rows only).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 from datetime import datetime, timezone
@@ -130,7 +131,7 @@ def since_of(when: Optional[str], tz: str = "Europe/Madrid") -> Optional[str]:
     except Exception:
         z = ZoneInfo("Europe/Madrid")
     if when == "today":
-        d = datetime.now(z).date()
+        d = _CLOCK.now(z).date()
     else:
         try:
             d = datetime.fromisoformat(when[:10]).date()

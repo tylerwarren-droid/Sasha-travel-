@@ -13,6 +13,7 @@
     [vault:label] — exact, because the action knows what it opened.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import json
@@ -27,7 +28,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from . import kms
 
 APPROVAL_WINDOW = timedelta(minutes=15)   # = call_routes.APPROVAL_WINDOW
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 STORE: Any = None                          # vault.store — routes.py sets the Postgres one; tests a memory one
 
 #: the one read of a sealed item — here and nowhere else (a test holds that)

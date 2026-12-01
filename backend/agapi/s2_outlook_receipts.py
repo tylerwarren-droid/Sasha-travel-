@@ -7,6 +7,7 @@ as Gmail's (s2_gmail_receipts):
     email's sha256) and is dropped here as soon as the call returns — never written anywhere.
   · Its own consent sentence (CONSENT), asked in the chat and answered in a later turn, before the first search."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import re
@@ -28,7 +29,7 @@ def consent() -> Dict[str, str]:
 
 def query(today: Optional[date] = None) -> str:
     """Graph's KQL: the subjects Gmail's search uses, received in the last 400 days."""
-    since = ((today or date.today()) - timedelta(days=400)).isoformat()
+    since = ((today or _CLOCK.real_today()) - timedelta(days=400)).isoformat()
     words = [w for w in WORDS if '"' not in w]   # a quoted phrase can't sit inside Graph's quoted $search: the single words only
     return f"received>={since} AND (" + " OR ".join(f"subject:{w}" for w in words) + ")"
 

@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 import os
 import hmac
 import hashlib
@@ -267,7 +268,7 @@ def build_guests_payload(travellers: list[dict]) -> list[dict]:
 
     adults = 0
     child_ages = []
-    today = date.today()
+    today = _CLOCK.today()
 
     for t in travellers:
         if t.get("relation") == "child":

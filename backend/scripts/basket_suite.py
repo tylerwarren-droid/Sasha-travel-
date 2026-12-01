@@ -5,6 +5,7 @@ suggested → chosen (one per slice) → the total → held with the payment →
 can neither read nor choose; the ✕ removes one row. Conversation cases (web, avatar) join at R5/R6.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import os
@@ -96,7 +97,7 @@ async def view_cases(a: str) -> None:
             {"day": 4, "city": "Hoi An", "hotel": None, "activities": []}]
     BK.ON = True
     try:
-        trip = await PS.save(a, {"title": "Basket view suite", "days": days, "party": 2}, "from 12 November 2026 for 2", datetime.now(timezone.utc))
+        trip = await PS.save(a, {"title": "Basket view suite", "days": days, "party": 2}, "from 12 November 2026 for 2", _CLOCK.now(timezone.utc))
         st = [r for r in await BK.items(a, trip) if r["kind"] == "stay"]
         ok("BASKET R3-1 (Magellan): the plan's hotels → 2 suggested stays (2 nights Hanoi, 1 night Hoi An), priced as an ESTIMATE",
            [(r["snapshot"]["name"], r["snapshot"]["nights"], r["price_source"]) for r in st]
@@ -110,7 +111,7 @@ async def view_cases(a: str) -> None:
         await BK.choose(a, st[0]["id"])
         t = "\n".join(PS.text(await PS.view(a, await PS.by_id(a, trip), [])))
         ok("BASKET R3-3: WhatsApp/voice text says the chosen stay as chosen, not booked", "🏨 Sofitel Legend Metropole Hanoi: chosen — not booked yet" in t, t[:200])
-        await PS.save(a, {"title": "Basket view suite", "days": days, "party": 2}, "from 12 November 2026 for 2", datetime.now(timezone.utc))
+        await PS.save(a, {"title": "Basket view suite", "days": days, "party": 2}, "from 12 November 2026 for 2", _CLOCK.now(timezone.utc))
         st2 = [(r["snapshot"]["name"], r["state"]) for r in await BK.items(a, trip) if r["kind"] == "stay"]
         ok("BASKET R3-4: a revision keeps the chosen stay and never suggests it twice",
            sorted(st2) == [("Anantara Hoi An", "suggested"), ("Sofitel Legend Metropole Hanoi", "chosen")], str(st2))
@@ -379,7 +380,7 @@ async def main() -> int:
         for i, x in enumerate(guests):
             await _a_real_mobile(x, 3 + i)
         trip = await PS.save(a, {"title": "Basket suite", "days": [{"day": 1, "city": "Hanoi", "activities": []}]},
-                             "12 November for 2", datetime.now(timezone.utc))
+                             "12 November for 2", _CLOCK.now(timezone.utc))
         if not ok("basket suite: scratch trip", bool(trip)):
             return 1
         await store_cases(a, other, trip)

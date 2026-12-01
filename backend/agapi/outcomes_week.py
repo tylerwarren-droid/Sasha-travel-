@@ -10,6 +10,7 @@ adds only the attempts that ended before an act — docs/sasha/S-324-outcomes.md
   line(w)           the week in one line, numbers only (the log, the founder's tool)
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import logging
@@ -35,7 +36,7 @@ def _t(s: Optional[str]) -> Optional[datetime]:
 
 def classify(row: Dict[str, Any], now: Optional[datetime] = None) -> str:
     """One ledger row → its outcome. "no answer": still open past its channel's (else its rung's) expected wait."""
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.real_now(timezone.utc)
     st = str(row.get("state") or "")
     if st in ("confirmed", "declined"):
         return st
@@ -106,7 +107,7 @@ async def _rows(since: str) -> tuple:
 async def week(days: Optional[int] = None, now: Optional[datetime] = None, before_count: bool = False) -> Dict[str, Any]:
     """The REAL count, from its start (Tyler's go — start_count) to now; `days` narrows it to the last N days. Not started → {started: False,
     say: "count not started"}. before_count=True: the last `days` (default 7) regardless of the start — a diagnosis, never the count."""
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.real_now(timezone.utc)
     start = None if before_count else await count_from()
     if not start and not before_count:
         return {"ok": True, "started": False, "say": "Real-booking count not started — Tyler says when (start_count)."}

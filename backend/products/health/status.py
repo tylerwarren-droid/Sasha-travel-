@@ -1,6 +1,7 @@
 """CR 46 · EspañaMe's health card, for the platform's 🇪🇸 tab (like products.relocation.package_status): READ-ONLY — where the
 account's case got to, step by step: ID read → 1449F1 filled → centro de salud found → cita. Nothing is written or sent."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from products import tools as TL  # CR 165 · another tool is pointed to by the Menu, never its word
 
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ async def health_status(account: str) -> Optional[dict]:
         return None
     case = max(cases, key=lambda c: str(c.get("created_at") or "")) if cases else None
     st = (case or {}).get("state") or {}
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     expired = bool(st.get("values_expire_at")) and datetime.fromisoformat(st["values_expire_at"]) < now
     cid = (case or {}).get("id")
     centre, cita = st.get("centre") or {}, st.get("cita") or {}

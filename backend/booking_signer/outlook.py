@@ -12,6 +12,7 @@ Env: SASHA_MS_CLIENT_ID, SASHA_MS_CLIENT_SECRET, SASHA_MS_REDIRECT (…/api/book
 "organizations": any work or school account; the Kanoe tenant id narrows it), and who is invited: Sasha 254 ·
 "outlook" in the person's record's mailboxes (agapi.person_access; until 254 SASHA_OUTLOOK_ACCOUNTS + the Gmail invitees)."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import json
@@ -26,7 +27,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 log = logging.getLogger(__name__)
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 PROVIDER, LABEL = "microsoft.com", "Outlook (read-only)"
 MAIL_READ = "https://graph.microsoft.com/Mail.Read"
 SCOPE = f"offline_access {MAIL_READ}"

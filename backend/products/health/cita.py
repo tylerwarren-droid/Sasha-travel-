@@ -19,6 +19,7 @@ Never: a login, Cl@ve, a press, a slot search, a second appointment. Nothing hea
 the one lookup and dropped with the rest after VALUES_TTL.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import html as H
@@ -202,7 +203,7 @@ async def detail(cid: str, cookies=None) -> dict:
     c = centre(page, cid)
     if not c["name"] or not c["address"]:
         raise FinderRefused("SERMAS's centre page didn't name the centre — not guessed")
-    c["read_at"] = datetime.now().isoformat(timespec="minutes")
+    c["read_at"] = _CLOCK.real_now().isoformat(timespec="minutes")
     _CENTRES[cid] = (time.monotonic(), c)
     return c
 
@@ -253,7 +254,7 @@ async def resume(ctx: dict) -> bool:
     from .. import store as ST
     from datetime import timezone
     from . import tarjeta as TS
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     mine = [c for c in await ST.STORE.of_product("health")
             if c.get("account_id") == ctx["account"] and (c["state"] or {}).get("kind") == "tarjeta"
             and (c["state"] or {}).get("rows") and not TS.expired(c["state"], now)]

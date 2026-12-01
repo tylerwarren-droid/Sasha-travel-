@@ -12,6 +12,7 @@ app/services/accounts.py's DEMO_ACCOUNT_ID (Sasha 249 · one demo id, nobody's).
 To move to Postgres later, this module is the only thing to reimplement (the API talks to it,
 not to sqlite directly).
 """
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import json
@@ -142,7 +143,7 @@ def _init() -> None:
                 pass
         conn.execute(
             "INSERT OR IGNORE INTO users (id, email, display_name, created_at) VALUES (?, ?, ?, ?)",
-            (DEMO_USER_ID, DEMO_USER_EMAIL, DEMO_USER_NAME, datetime.utcnow().isoformat()),
+            (DEMO_USER_ID, DEMO_USER_EMAIL, DEMO_USER_NAME, _CLOCK.real_utcnow().isoformat()),
         )
         # The row above is keyed by a fixed id, so INSERT OR IGNORE is a no-op on a DB that was
         # already seeded — an existing file would keep serving the previous demo identity after
@@ -162,7 +163,7 @@ def _ensure() -> None:
 
 def _save_turn(session_id, user_id, user_message, assistant_response, intents, booking_ref, language, title) -> None:
     _ensure()
-    now = datetime.utcnow().isoformat()
+    now = _CLOCK.real_utcnow().isoformat()
     with _connect() as conn:
         # Create the session on its first turn; title it from the opening user message.
         conn.execute(
@@ -223,7 +224,7 @@ def _save_itinerary(itinerary_id, session_id, user_id, title, total_usd, payload
             "INSERT OR REPLACE INTO itineraries (id, session_id, user_id, title, total_usd, payload, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (itinerary_id, session_id, user_id, (title or "")[:200], float(total_usd or 0),
-             json.dumps(payload or {}), datetime.utcnow().isoformat()),
+             json.dumps(payload or {}), _CLOCK.real_utcnow().isoformat()),
         )
         conn.commit()
 
@@ -268,7 +269,7 @@ def _create_booking(booking_id, stripe_session_id, itinerary_id, user_id, amount
             "status, booking_ref, created_at, paid_at, offer_id, kind, label, payment_method, card_last4) "
             "VALUES (?, ?, ?, ?, ?, 'pending', NULL, ?, NULL, ?, ?, ?, ?, ?)",
             (booking_id, stripe_session_id, itinerary_id, user_id, float(amount_usd or 0),
-             datetime.utcnow().isoformat(), offer_id, kind, label, payment_method, card_last4),
+             _CLOCK.real_utcnow().isoformat(), offer_id, kind, label, payment_method, card_last4),
         )
         conn.commit()
 
@@ -280,7 +281,7 @@ def _create_offer(offer_id, session_id, user_id, kind, name, label, amount_usd, 
             "INSERT OR REPLACE INTO offers (id, session_id, user_id, kind, name, label, amount_usd, "
             "currency, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (offer_id, session_id, user_id, kind, name, label, float(amount_usd or 0),
-             currency, json.dumps(meta or {}), datetime.utcnow().isoformat()),
+             currency, json.dumps(meta or {}), _CLOCK.real_utcnow().isoformat()),
         )
         conn.commit()
 
@@ -305,7 +306,7 @@ def _save_session_card(session_id, kind, dest, payload) -> None:
         conn.execute(
             "INSERT OR REPLACE INTO session_cards (session_id, kind, dest, payload, created_at) "
             "VALUES (?, ?, ?, ?, ?)",
-            (session_id, kind, (dest or "").lower(), json.dumps(payload), datetime.utcnow().isoformat()),
+            (session_id, kind, (dest or "").lower(), json.dumps(payload), _CLOCK.real_utcnow().isoformat()),
         )
         conn.commit()
 
@@ -378,7 +379,7 @@ def _mark_booking_paid(stripe_session_id, booking_ref) -> "Optional[dict]":
             return row
         conn.execute(
             "UPDATE bookings SET status = 'paid', booking_ref = ?, paid_at = ? WHERE stripe_session_id = ?",
-            (booking_ref, datetime.utcnow().isoformat(), stripe_session_id),
+            (booking_ref, _CLOCK.real_utcnow().isoformat(), stripe_session_id),
         )
         conn.commit()
         r2 = conn.execute(

@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from pydantic import BaseModel, EmailStr
 from typing import Optional, List
 from uuid import UUID, uuid4
@@ -38,8 +39,8 @@ class User(BaseModel):
     sasha_context: Optional[str] = None
     travellers: List[Traveller] = []
     payment_methods: List[PaymentMethod] = []
-    created_at: datetime = datetime.utcnow()
-    last_active_at: datetime = datetime.utcnow()
+    created_at: datetime = _CLOCK.real_utcnow()
+    last_active_at: datetime = _CLOCK.real_utcnow()
 
 class UserCreate(BaseModel):
     email: str

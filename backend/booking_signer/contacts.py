@@ -14,6 +14,7 @@
   · every row is the caller's own account (account_for); nobody reads another's.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -133,7 +134,7 @@ router = APIRouter(tags=["booking-contact"])
 
 def _now() -> datetime:
     from datetime import timezone
-    return NOW() if NOW else datetime.now(timezone.utc)
+    return NOW() if NOW else _CLOCK.real_now(timezone.utc)
 
 
 def _refuse(status: int, rule: str, message: str) -> JSONResponse:

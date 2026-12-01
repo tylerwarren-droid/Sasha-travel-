@@ -8,6 +8,7 @@ never a percentage (P807lu §2.5). "Return" RECORDS the message in the demo's ca
 CLICK-THROUGH: the people are invented; the form, the checks and the checklist are the real ones.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
@@ -82,7 +83,7 @@ def assess(app: dict, today: date) -> dict:
 
 def queue(today: Optional[date] = None) -> List[dict]:
     """Most attention first: problems, then missing documents, then things to check; ties by date received."""
-    today = today or datetime.now(timezone.utc).date()
+    today = today or _CLOCK.now(timezone.utc).date()
     apps = [assess(a, today) for a in APPLICATIONS]
     return sorted(apps, key=lambda x: (-x["counts"]["problem"], -x["counts"]["missing"], -x["counts"]["check"], x["received"]))
 

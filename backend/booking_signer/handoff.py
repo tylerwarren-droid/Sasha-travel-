@@ -9,6 +9,7 @@ venues with it (S-65: up to five Google listings, nothing contacted) — or None
 reservation/1 draft beside it); anything unclear is asked. A wrong date, read back and approved, is a real harm.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -94,7 +95,7 @@ def is_psi_booking(message: str) -> bool:
 
 
 def _today(now: Optional[datetime]) -> date:
-    return (now or datetime.now(timezone.utc)).astimezone(_LISBON).date()
+    return (now or _CLOCK.now(timezone.utc)).astimezone(_LISBON).date()
 
 
 def plain_date(message: str, now: Optional[datetime] = None) -> Optional[str]:

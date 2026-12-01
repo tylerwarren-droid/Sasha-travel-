@@ -16,6 +16,8 @@ import logging
 import os
 from typing import Any, Dict, List, Mapping
 
+import model_reply as MR
+
 from . import postcheck as PC
 from . import reader as R
 from . import said as SAY
@@ -38,6 +40,10 @@ HELLO = {"en": "Hi, I'm Julia, an AI for Luxury Offseason. I can tell you how mu
 UNREAD = {lang: SAY.unread(lang) for lang in ("en", "es")}
 #: §5 — the post-check's replacement
 NO_MEASUREMENT = {"en": "I don't have a measurement for that.", "es": "No tengo una medición de eso."}
+#: Sasha 435 (Tyler's words) — her answer never finished (cut off, refused, out of steps, timed out): said as that, never as a fact
+#: about the measurements
+LOST_WORDS = {"en": "Sorry, I lost my words — could you ask me again?",
+              "es": "Perdona, se me fueron las palabras — ¿me lo preguntas otra vez?"}
 
 TOOL = {"name": "offseason_deltas",
         "description": "Read LuxuryOffseason's measured season gaps. When the person names a place, ALWAYS pass it as destination, "
@@ -118,19 +124,29 @@ def _blocks(content: Any) -> List[Dict[str, Any]]:
 
 
 async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
-    """One turn's words: the model with its one tool, then the post-check. → {"say", "rule"} (rule: ok | unread | the rule broken)."""
+    """One turn's words: the model with its one tool, then the post-check. → {"say", "rule"} (rule: ok | unread | the rule broken |
+    Sasha 435: how her answer failed to finish — the reply's own ending (model_reply.reply), "steps" or "timeout" — then LOST_WORDS)."""
     import app.services.llm as LLM
     msgs: List[Dict[str, Any]] = _history(history) + [{"role": "user", "content": said}]
     outputs: List[Mapping[str, Any]] = []
     said: List[str] = []   # Sasha 434 · the site's sentences for this turn's reads — what she may say of what isn't measured
     unread, text = False, ""
+    ending = "steps"   # Sasha 435 · MAX_STEPS spent with no finished reply
     for _ in range(MAX_STEPS):
-        r = await asyncio.wait_for(LLM.client.messages.create(model=MODEL, max_tokens=400, system=prompt(lang), tools=[TOOL],
-                                                              messages=msgs), MODEL_TIMEOUT_S)
-        uses = [b for b in r.content if getattr(b, "type", None) == "tool_use"]
-        if not uses:
-            text = " ".join(b.text for b in r.content if getattr(b, "type", None) == "text").strip()
+        try:
+            r = await asyncio.wait_for(LLM.client.messages.create(model=MODEL, max_tokens=MR.CEILING, system=prompt(lang), tools=[TOOL],
+                                                                  messages=msgs), MODEL_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            ending = "timeout"
             break
+        text, how = MR.reply(r)   # Sasha 435 · the ONE reader: only a finished reply is a reply
+        if how == MR.FINISHED:
+            ending = how
+            break
+        if how != MR.TOOL_USE:
+            ending = how
+            break
+        uses = [b for b in r.content if getattr(b, "type", None) == "tool_use"]
         msgs.append({"role": "assistant", "content": _blocks(r.content)})
         results = []
         for u in uses:
@@ -148,10 +164,13 @@ async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
         msgs.append({"role": "user", "content": results})
     if unread:
         return {"say": UNREAD[lang], "rule": "unread"}
+    if ending != MR.FINISHED:   # Sasha 435 · cut off, refused, out of steps or timed out: never a fact about the measurements
+        log.warning("[julia] her answer didn't finish: %s", ending)
+        return {"say": LOST_WORDS[lang], "rule": ending}
     ok, rule = PC.check(text, outputs, said)
-    if not (ok and text):
-        log.warning("[julia] reply replaced by the post-check: %s", rule if text else "empty")
-        return {"say": NO_MEASUREMENT[lang], "rule": rule if text else "empty"}
+    if not ok:
+        log.warning("[julia] reply replaced by the post-check: %s", rule)
+        return {"say": NO_MEASUREMENT[lang], "rule": rule}
     return {"say": text, "rule": "ok"}
 
 
@@ -169,4 +188,4 @@ async def speak(text: str, lang: str) -> bytes:
     return await text_to_speech(text, "mp3", voice=VOICE, lang=lang)
 
 
-__all__ = ["HELLO", "UNREAD", "NO_MEASUREMENT", "VOICE", "TOOL", "prompt", "turn", "answer", "speak", "greeted", "lang_of"]
+__all__ = ["HELLO", "UNREAD", "NO_MEASUREMENT", "LOST_WORDS", "VOICE", "TOOL", "prompt", "turn", "answer", "speak", "greeted", "lang_of"]

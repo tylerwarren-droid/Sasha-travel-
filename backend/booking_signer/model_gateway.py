@@ -340,15 +340,18 @@ class _PgReplays:
 
     async def last_voice_proof(self) -> Optional[datetime]:
         """Sasha 431/433 · when the gate's voice proof last BOOKED on the sandbox (an AgAPI act — what AgAPI's R10 counts). A proof that
-        booked nothing is recorded too, as a failure, and never read here."""
-        return await _db(lambda c: c.fetchval("select max((data->'voice_proof'->>'at')::timestamptz) from sasha_measures "
-                                              "where id like 'gate_pass:%' and (data->'voice_proof'->>'booked')::boolean"))
+        booked nothing is recorded too, as a failure, and is never read here."""
+        return await _db(lambda c: c.fetchval("select max((data->>'at')::timestamptz) from sasha_measures "
+                                              "where id like 'gate_voice_proof:%' and (data->>'booked')::boolean"))
 
     async def mark_voice_proof(self, build: str, outcome: dict) -> None:
-        import json as _json
-        await _db(lambda c: c.execute("update sasha_measures set data = data || jsonb_build_object('voice_proof', "
-                                      "$2::jsonb || jsonb_build_object('at', now())) where id = $1",
-                                      f"gate_pass:{build}", _json.dumps(outcome)))
+        """Sasha 433 · the proof's outcome, on ITS OWN record (gate_voice_proof:<build>) — never on gate_pass:<build>, whose existence
+        means "this build's recordings may be replayed": writing the proof there could mark a build passed that never was."""
+        await _db(lambda c: c.execute(
+            "insert into sasha_measures (id, kind, at, day, data, mv, sasha, agapi, expires_at) values ($1, 'model_replay', now(), "
+            "(now() at time zone 'Europe/Madrid')::date, $2::jsonb || jsonb_build_object('at', now()), 0, $3, null, "
+            "now() + interval '365 days') on conflict (id) do update set data = excluded.data, at = excluded.at",
+            f"gate_voice_proof:{build}", json.dumps(outcome), os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:12]))
 
 
 #: Sasha 383 · the kinds sasha_measures' CHECK (sasha_measures_kind_check, in the database) accepts — every insert's kind is one of them

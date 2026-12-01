@@ -135,7 +135,11 @@ async def main() -> int:
         # Sasha 431 · on every deploy, but never inside AgAPI's R10 gap to the same venue (the gates share one sandbox account)
         from scripts import voice_proof
         from agapi.booking_rules import booking_rules as _BR
-        last = await _MGl.last_voice_proof()
+        try:   # Sasha 433 · after the verdict: a record that can't be read never fails a passed deploy — it is said
+            last = await _MGl.last_voice_proof()
+        except Exception as e:
+            last = None
+            print(f"voice proof: its last booking was not read ({type(e).__name__}) — run as if none")
         gap = _BR.MIN_MINUTES_BETWEEN_CALLS_SAME_VENUE
         if last is not None and (_CLK.real_now(last.tzinfo) - last).total_seconds() < gap * 60:
             print(f"voice proof: skipped — the last BOOKING was {int((_CLK.real_now(last.tzinfo) - last).total_seconds() // 60)} min ago, "
@@ -147,7 +151,10 @@ async def main() -> int:
                 outcome = {"booked": False, "why": f"{type(e).__name__}: {e}"[:300]}
             # Sasha 433 · what is recorded is what happened: a proof that booked nothing is a FAILURE, never a "last run"
             print(f"voice proof: {'✅ BOOKED · act ' + str(outcome.get('act_id')) if outcome.get('booked') else '⛔ FAILED · ' + str(outcome.get('why'))}")
-            await _MGl.mark_voice_proof(outcome)
+            try:
+                await _MGl.mark_voice_proof(outcome)
+            except Exception as e:
+                print(f"voice proof: ⚠ its outcome was NOT recorded ({type(e).__name__}) — the next deploy runs it again")
     if not bad:   # Sasha 327 · after the verdict, never part of it: pay in one tap on Stripe TEST (its own test cards)
         from scripts import pay_proof
         try:

@@ -154,8 +154,9 @@ def endpoint(target: str) -> Tuple[str, str]:
 async def serves_contract(timeout: float = 10.0) -> Dict[str, Dict[str, Any]]:
     """Sasha 433 · DOES EVERY AgAPI HOST SASHA ROUTES TO SERVE THE VERSION THE PACKAGE SENDS? One read per host in ENDPOINTS (the one
     table of hosts), built and sent exactly as every call is (post → kanoe_contract.build_request). AgAPI judges AgAPI-Version FIRST,
-    before the key and the operation (app.py, CR 238), so an AgAPI envelope proves the answer either way: `version_unsupported` (with
-    the host's details.supported) is "no", any other envelope is "yes". No envelope (timeout, unreachable) proves nothing: "unknown".
+    before the key and the operation (app.py, CR 238), so AgAPI's own answer proves it either way: `version_unsupported` (with the
+    host's details.supported) is "no"; ok, or one of AgAPI's own error codes (KC.ERROR_CODES), is "yes". Anything else proves nothing:
+    "unknown" (a timeout, unreachable, a proxy's JSON with no AgAPI code, post's own held "wait" that was never sent).
     Found 1 Dec: the sandbox ran 1.99.0 (≤1.2) while Sasha sent 1.3 — every test booking failed and the gate passed.
     → {target: {"serves": True|False|None, "sent": version, "why": code, "supported": [...]}}"""
     import kanoe_contract as KC
@@ -163,10 +164,16 @@ async def serves_contract(timeout: float = 10.0) -> Dict[str, Dict[str, Any]]:
     for target in ENDPOINTS:
         url, key = endpoint(target)
         env = await post(url, key, KC.OP.USAGE_GET, {}, timeout)
-        err = (env.get("error") or {}) if isinstance(env, dict) and not env.get("ok") else {}
+        ok = isinstance(env, dict) and env.get("ok") is True
+        err = (env.get("error") or {}) if isinstance(env, dict) and not ok and isinstance(env.get("error"), dict) else {}
         code = err.get("code")
-        envelope = isinstance(env, dict) and (env.get("ok") or code not in ("timeout", "unreachable"))
-        serves = None if not envelope else code != KC.ERR.VERSION_UNSUPPORTED
+        held = isinstance(err.get("details"), dict) and err["details"].get("held") is True   # post's own "wait", never sent
+        if code == KC.ERR.VERSION_UNSUPPORTED:
+            serves = False
+        elif ok or (code in KC.ERROR_CODES and not held):   # AgAPI's own answer, with one of AgAPI's own codes: it read the version
+            serves = True
+        else:   # a timeout, unreachable, a proxy's JSON, a request never sent: nothing is proved
+            serves = None
         out[target] = {"serves": serves, "sent": KC.AGAPI_VERSION, "why": code or "ok",
                        "supported": list(((err.get("details") or {}) if isinstance(err.get("details"), dict) else {}).get("supported") or [])}
     return out

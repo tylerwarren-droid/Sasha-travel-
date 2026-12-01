@@ -143,6 +143,15 @@ class EveryHostServesTheVersion(unittest.TestCase):
         got, _ = self._served(answers)
         self.assertEqual((got["live"]["serves"], got["sandbox"]["serves"]), (True, None))
 
+    def test_a_proxys_json_or_a_request_never_sent_proves_nothing(self):
+        urls = {t: AR.endpoint(t)[0] for t in AR.ENDPOINTS}
+        answers = {urls["live"]: {"status": "error", "message": "Application failed to respond"},          # an edge's JSON: no AgAPI code
+                   urls["sandbox"]: {"ok": False, "error": {"code": "rate_limited", "details": {"retry_after_s": 9, "held": True}}}}   # post's own hold
+        got, _ = self._served(answers)
+        self.assertEqual((got["live"]["serves"], got["sandbox"]["serves"]), (None, None))
+        answers[urls["sandbox"]] = {"ok": False, "error": {"code": "rate_limited", "details": {"retry_after_s": 9}}}       # AgAPI's own 429
+        self.assertEqual(self._served(answers)[0]["sandbox"]["serves"], True)
+
     def test_every_host_is_the_one_tables(self):
         urls = {t: AR.endpoint(t)[0] for t in AR.ENDPOINTS}
         got, _ = self._served({u: {"ok": True, "result": {}} for u in urls.values()})
@@ -168,10 +177,16 @@ class TheSandboxBookingRecordsWhatHappened(unittest.TestCase):
             run(MG.mark_voice_proof({"booked": True, "act_id": "act_1"}))
         self.assertEqual(seen, [("b1", {"booked": False, "why": "no AgAPI act: nothing was sent"}), ("b1", {"booked": True, "act_id": "act_1"})])
 
-    def test_only_a_booking_counts_toward_r10(self):
+    def test_the_proof_has_its_own_record_never_the_pass_record(self):
         src = (ROOT / "booking_signer" / "model_gateway.py").read_text()
-        self.assertIn("(data->'voice_proof'->>'booked')::boolean", src)
+        self.assertIn('f"gate_voice_proof:{build}"', src)
         self.assertNotIn("voice_proof_at", src)                               # 1 Dec's mark of a proof that booked nothing is never read
+
+    def test_a_record_that_fails_never_fails_a_passed_deploy(self):
+        g = (ROOT / "scripts" / "gate.py").read_text()
+        for call in ("last = await _MGl.last_voice_proof()", "await _MGl.mark_voice_proof(outcome)"):
+            before = g[:g.index(call)].rstrip().splitlines()[-1]
+            self.assertTrue(before.strip().startswith("try:"), call)
 
     def test_the_gate_records_the_proofs_own_outcome(self):
         g = (ROOT / "scripts" / "gate.py").read_text()
@@ -179,6 +194,59 @@ class TheSandboxBookingRecordsWhatHappened(unittest.TestCase):
         self.assertIn("await _MGl.mark_voice_proof(outcome)", g)
         vp = (ROOT / "scripts" / "voice_proof.py").read_text()
         self.assertIn('outcome = ({"booked": True, "act_id": acts[0]', vp)     # booked only with an AgAPI act
+
+
+import os
+import tempfile
+import uuid
+
+PG = os.getenv("BOOKING_TEST_DATABASE_URL", "")
+if not PG:
+    try:
+        import pgserver
+        PG = pgserver.get_server(tempfile.mkdtemp(prefix="s433pg"), cleanup_mode="stop").get_uri()
+    except Exception:
+        PG = ""
+
+
+@unittest.skipUnless(PG, "no real Postgres (BOOKING_TEST_DATABASE_URL / pgserver) — the Postgres proof did NOT run")
+class TheProofsRecordOnPostgres(unittest.TestCase):
+    """The two statements on a real Postgres, with production's sasha_measures (columns and CHECK read from it, 1 Dec)."""
+
+    def test_recorded_read_back_and_only_a_booking_counts(self):
+        import asyncpg
+
+        async def go():
+            db = "s433_" + uuid.uuid4().hex[:8]
+            admin = await asyncpg.connect(PG)
+            await admin.execute(f"create database {db}")
+            await admin.close()
+            url = PG.rsplit("/", 1)[0] + "/" + db if "?" not in PG else PG
+            c = await asyncpg.connect(url)
+            await c.execute("create table sasha_measures (id text primary key, kind text not null check (kind = any (array['turn','client',"
+                            "'booking','daily','avatar','model_day','model_replay'])), at timestamptz not null default now(), day date not null, "
+                            "data jsonb not null, mv integer not null, sasha text not null, agapi text, expires_at timestamptz not null)")
+            await c.close()
+            store = MG._PgReplays()
+            with mock.patch.dict(os.environ, {"DATABASE_URL": url}):
+                self.assertIsNone(await store.last_voice_proof())
+                await store.mark_voice_proof("b1", {"booked": False, "why": "no AgAPI act"})       # no gate_pass row needed
+                self.assertIsNone(await store.last_voice_proof())                                   # a failure is never a booking
+                self.assertFalse(await store.passed("b1"))                                          # and never marks the build passed
+                await store.mark_voice_proof("b2", {"booked": True, "act_id": "act_1"})
+                first = await store.last_voice_proof()
+                self.assertIsNotNone(first)
+                await store.mark_voice_proof("b2", {"booked": True, "act_id": "act_2"})             # the same build again: replaced
+                c = await asyncpg.connect(url)
+                rows = await c.fetch("select id, data from sasha_measures order by id")
+                await c.close()
+            data = {r["id"]: json.loads(r["data"]) for r in rows}
+            self.assertEqual(set(data), {"gate_voice_proof:b1", "gate_voice_proof:b2"})
+            self.assertEqual((data["gate_voice_proof:b1"]["booked"], data["gate_voice_proof:b2"]["act_id"]), (False, "act_2"))
+            self.assertIn("at", data["gate_voice_proof:b1"])
+
+        import json
+        run(go())
 
 
 if __name__ == "__main__":

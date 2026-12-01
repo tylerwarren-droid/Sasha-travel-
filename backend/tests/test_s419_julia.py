@@ -170,7 +170,8 @@ class NothingOfHerOwn(unittest.TestCase):
         hints = typing.get_type_hints(KC.OffseasonDeltasIn)
         s = J.TOOL["input_schema"]
         self.assertEqual(s["properties"]["level"]["enum"], [lv for lv in typing.get_args(hints["level"]) if lv != "stay"])   # Phase 1
-        self.assertEqual(set(s["properties"]), set(hints) - {"check_in", "nights"})
+        self.assertEqual(set(s["properties"]), (set(hints) - {"check_in", "nights"}) | {R.NAMED})   # Sasha 432 · + the place as said
+        self.assertNotIn(R.NAMED, R.request_body({"level": "destination", R.NAMED: "Mauritius"}))           # resolved here, never sent
         self.assertEqual(R.request_body({"level": "stay", "check_in": "2037-11-08", "nights": 3}), {"level": "destination"})
 
     def test_she_reads_through_the_one_route(self):

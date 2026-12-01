@@ -39,10 +39,10 @@ UNREAD = {"en": "I can't see the measurements right now.", "es": "Ahora mismo no
 NO_MEASUREMENT = {"en": "I don't have a measurement for that.", "es": "No tengo una medición de eso."}
 
 TOOL = {"name": "offseason_deltas",
-        "description": "Read LuxuryOffseason's measured season gaps. level=destination with no destination_key: the ranked list of "
-                       "destinations, in order. level=destination with a destination_key: that one destination. level=hotel with a "
-                       "destination_key: that destination's hotels (add hotel_id for one hotel). Keys and ids come only from earlier "
-                       "results; never invent one.",
+        "description": "Read LuxuryOffseason's measured season gaps. When the person names a place, ALWAYS pass it as destination, "
+                       "in the words they used: level=destination gives that one destination, level=hotel its hotels (add hotel_id for "
+                       "one hotel, from an earlier result). With no destination: the ranked list of every destination, in order. "
+                       "Never decide a place is or isn't measured from a list: read it by name.",
         "input_schema": R.tool_input_schema()}
 
 
@@ -68,8 +68,9 @@ def prompt(lang: str) -> str:
         "future or what prices will do; 'guaranteed', 'best price', 'lowest price' or 'cheapest'; who supplies the prices, any booking "
         "site's name, commission or package prices; whether rooms are available now. If asked who you work for: LuxuryOffseason; "
         "Kanoe runs it, if they ask further.\n"
-        "If the tool returns unread, or has nothing for what they asked, say you don't have a measurement for it. You can't book or check "
-        "dates yet; say so if asked.")
+        "A place is 'not measured' ONLY when the tool's item for it says not_measured. If the tool says not_a_destination, it is not "
+        "one of the places LuxuryOffseason measures (if the list holds the same place under another name, read it again by that name). "
+        "If the tool returns unread, say you can't see the measurements right now. You can't book or check dates yet; say so if asked.")
 
 
 def _history(history: Any) -> List[Dict[str, str]]:
@@ -86,6 +87,11 @@ def greeted(history: Any) -> bool:
     """She has introduced herself in this conversation: one of her replies opens with HELLO."""
     return any(isinstance(m, Mapping) and m.get("role") == "assistant" and str(m.get("content") or "").startswith(tuple(HELLO.values()))
                for m in (history or []))
+
+
+def tool_content(result: Mapping[str, Any]) -> str:
+    """Sasha 432 · what the turn is given: the reader's answer WHOLE — never cut (a cut list made her deny #40 and #44)."""
+    return json.dumps(result, separators=(",", ":"))
 
 
 def _blocks(content: Any) -> List[Dict[str, Any]]:
@@ -114,10 +120,10 @@ async def answer(said: str, lang: str, history: Any) -> Dict[str, Any]:
         msgs.append({"role": "assistant", "content": _blocks(r.content)})
         results = []
         for u in uses:
-            got = await R.deltas(u.input if isinstance(u.input, Mapping) else {})
+            got = await R.read(u.input if isinstance(u.input, Mapping) else {})   # Sasha 432 · the named place, read by name
             if got["ok"]:
                 outputs.append(got["result"])
-                results.append({"type": "tool_result", "tool_use_id": u.id, "content": json.dumps(got["result"], separators=(",", ":"))[:60000]})
+                results.append({"type": "tool_result", "tool_use_id": u.id, "content": tool_content(got["result"])})
             else:
                 unread = True
                 log.warning("[julia] reader not read: %s", got["why"])

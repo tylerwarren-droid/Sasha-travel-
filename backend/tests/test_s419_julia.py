@@ -28,8 +28,10 @@ def run(c):
 
 
 MEDIAN = {"kind": "gap", "destination_key": "seed:t1", "destination_name": "Testisle", "hotel_id": None, "hotel_name": None,
-          "windows": {"high": {"label": "July", "from": "2037-07-05", "to": "2037-07-26"},
-                      "low": {"label": "November", "from": "2037-11-01", "to": "2037-11-22"}},
+          "windows": {"high": {"label": "July", "from": "2037-07-05", "to": "2037-07-26",       # Sasha 433 · AgAPI 1.125.0's shape: parts
+                               "parts": [{"label": "July", "from": "2037-07-05", "to": "2037-07-26"}]},   # beside the deprecated three
+                      "low": {"label": "November", "from": "2037-11-01", "to": "2037-11-22",
+                              "parts": [{"label": "November", "from": "2037-11-01", "to": "2037-11-22"}]}},
           "gap_percent": 40, "gap_basis": "median_of_hotels", "hotels_counted": 7, "hotels_closed": None, "stay": None, "closure": None,
           "observation_ids": {"high": ["rob_h1"], "low": ["rob_l1"]}, "measured_at": {"high": "2037-06-01T10:00:00Z", "low": "2037-06-02T10:00:00Z"},
           "freshness": {"state": "fresh", "age_days": 3, "shown_until": "2037-07-01T10:00:00Z"}, "last_measured_at": None}

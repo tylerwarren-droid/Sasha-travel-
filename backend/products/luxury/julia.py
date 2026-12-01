@@ -63,6 +63,10 @@ def prompt(lang: str) -> str:
         "the date it was measured. A destination's figure is a median of its hotels' starting prices: say so, and never give it as any one "
         "hotel's figure. A hotel's own figure exists only when the tool returns one for that hotel. A closure: that the hotel had no rooms "
         "for sale on the dates checked, with when it was checked. When an item says near decay, say how many days ago it was measured.\n"
+        "A window is its parts: each part is a run of measured months, named by its own label. Say the parts' labels (\"May and "
+        "October\"), never one span across them, and never a window's own label, from or to (they are being retired).\n"
+        "A room's name is the hotel's own words, as listed: say it exactly as given, in quotes, followed by \"as listed\", never "
+        "translated.\n"
         "Write every number in digits, exactly as the tool gives it. Write dates with the month's name.\n"
         "NEVER: a price or any amount of money; a figure the tool did not give in this turn; a date it did not give; anything about the "
         "future or what prices will do; 'guaranteed', 'best price', 'lowest price' or 'cheapest'; who supplies the prices, any booking "
@@ -70,6 +74,8 @@ def prompt(lang: str) -> str:
         "Kanoe runs it, if they ask further.\n"
         "A place is 'not measured' ONLY when the tool's item for it says not_measured. If the tool says not_a_destination, it is not "
         "one of the places LuxuryOffseason measures (if the list holds the same place under another name, read it again by that name). "
+        "If the tool says not_held, LuxuryOffseason has no such hotel there (not_in_destination) or no such place (unknown_key): say so, "
+        "never that it is not measured. "
         "If the tool returns unread, say you can't see the measurements right now. You can't book or check dates yet; say so if asked.")
 
 

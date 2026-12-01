@@ -155,7 +155,7 @@ class TheGate(unittest.TestCase):
         self.assertIn("_BR.MIN_MINUTES_BETWEEN_CALLS_SAME_VENUE", g)                          # AgAPI's rule, never a copy of 30
         self.assertNotRegex(g, r"\b30\s*\*\s*60\b|minutes=30")
         self.assertNotIn("if not bad and not live:", g)                                        # no longer only on a live day
-        self.assertIn("await _MGl.mark_voice_proof()", g)
+        self.assertIn("await _MGl.mark_voice_proof(outcome)", g)
 
 
 if __name__ == "__main__":

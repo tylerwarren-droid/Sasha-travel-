@@ -339,13 +339,16 @@ class _PgReplays:
 
 
     async def last_voice_proof(self) -> Optional[datetime]:
-        """Sasha 431 · when the gate's voice proof last booked on the sandbox (on the gate's own pass records)."""
-        return await _db(lambda c: c.fetchval("select max((data->>'voice_proof_at')::timestamptz) from sasha_measures "
-                                              "where id like 'gate_pass:%' and data ? 'voice_proof_at'"))
+        """Sasha 431/433 · when the gate's voice proof last BOOKED on the sandbox (an AgAPI act — what AgAPI's R10 counts). A proof that
+        booked nothing is recorded too, as a failure, and never read here."""
+        return await _db(lambda c: c.fetchval("select max((data->'voice_proof'->>'at')::timestamptz) from sasha_measures "
+                                              "where id like 'gate_pass:%' and (data->'voice_proof'->>'booked')::boolean"))
 
-    async def mark_voice_proof(self, build: str) -> None:
-        await _db(lambda c: c.execute("update sasha_measures set data = data || jsonb_build_object('voice_proof_at', now()) where id = $1",
-                                      f"gate_pass:{build}"))
+    async def mark_voice_proof(self, build: str, outcome: dict) -> None:
+        import json as _json
+        await _db(lambda c: c.execute("update sasha_measures set data = data || jsonb_build_object('voice_proof', "
+                                      "$2::jsonb || jsonb_build_object('at', now())) where id = $1",
+                                      f"gate_pass:{build}", _json.dumps(outcome)))
 
 
 #: Sasha 383 · the kinds sasha_measures' CHECK (sasha_measures_kind_check, in the database) accepts — every insert's kind is one of them
@@ -421,10 +424,11 @@ async def last_voice_proof() -> Optional[datetime]:
     return await store.last_voice_proof() if hasattr(store, "last_voice_proof") else None
 
 
-async def mark_voice_proof() -> None:
+async def mark_voice_proof(outcome: dict) -> None:
+    """Sasha 433 · the proof's OUTCOME on this build's pass record: {"booked": True, "act_id"} or {"booked": False, "why"}."""
     b, store = build(), _replays()
     if b and hasattr(store, "mark_voice_proof"):
-        await store.mark_voice_proof(b)
+        await store.mark_voice_proof(b, {"booked": bool(outcome.get("booked")), **{k: v for k, v in outcome.items() if k != "booked"}})
 
 
 async def _record(key: str, msg: Any, kw: Optional[dict] = None) -> None:

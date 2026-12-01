@@ -10,6 +10,7 @@ contacted). Fails on a channel named in anything she is handed to say, and on a 
      itself catches a claim after a failed tool
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import os
@@ -85,14 +86,14 @@ async def main() -> bool:
         os.environ["SASHA_AGAPI_TAP_SECRET"] = "her-voice-" + uuid.uuid4().hex
     try:
         for venue in (HAMMAM, CASA):
-            ctx = type("C", (), {"account": acct, "surface": "s2", "started": datetime.now(timezone.utc), "act_name": None, "idem": None,
+            ctx = type("C", (), {"account": acct, "surface": "s2", "started": _CLOCK.now(timezone.utc), "act_name": None, "idem": None,
                                  "claimed": None, "user_said": "a table for two on Thursday at 9pm", "said_before": "",
                                  "session": "her-voice-" + uuid.uuid4().hex, "turn": "turn_" + uuid.uuid4().hex})()
             await VT.profile(dict(venue))   # AgAPI's venue.profile (saved): its decision, cached
             rd = {"venue": venue["name"], "place_id": venue["place_id"], "rungs": {}, "country": "ES"}
             res = {"who": {"name": "Alex Gate", "contact": {"mobile_e164": "+14155550102"}}, "how_many": {"count": 2},
-                   "when": {"at": (datetime.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%dT21:00")}, "what": {"category": "restaurant"}}
-            q = await VN.one_decision(ctx, {}, rd, res, res["when"]["at"], datetime.now(timezone.utc), dict(venue), VT.decision(dict(venue)))
+                   "when": {"at": (_CLOCK.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%dT21:00")}, "what": {"category": "restaurant"}}
+            q = await VN.one_decision(ctx, {}, rd, res, res["when"]["at"], _CLOCK.now(timezone.utc), dict(venue), VT.decision(dict(venue)))
             said += [q.get("ask") or "", q.get("say") or "", q.get("line") or ""] + [o.get("title", "") for o in q.get("options") or []] \
                 + list(q.get("read_back") or [])
             takeovers.append(q)

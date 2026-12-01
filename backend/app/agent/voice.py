@@ -18,6 +18,7 @@ tools hand her word for word, and the transcript check the deploy gate runs. Not
   PAGE_HERE / phone_line() / platform_line() / page_line() → Sasha 264 · a form or a platform's page, said as it is
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import re
 from contextvars import ContextVar
@@ -125,7 +126,7 @@ def term_about(venue: Optional[str], day: Optional[str], what: Optional[str], da
     if day_said and day:
         try:
             d = _d.fromisoformat(str(day)[:10])
-            when = d.strftime("%A") if 0 <= (d - _d.today()).days < 7 else f"{d.strftime('%a')} {d.day} {d.strftime('%b')}"
+            when = d.strftime("%A") if 0 <= (d - _CLOCK.real_today()).days < 7 else f"{d.strftime('%a')} {d.day} {d.strftime('%b')}"
         except ValueError:
             when = ""
     meal = str(what or "").strip().lower() if str(what or "").strip().lower() in ("breakfast", "brunch", "lunch", "dinner", "drinks") else ""

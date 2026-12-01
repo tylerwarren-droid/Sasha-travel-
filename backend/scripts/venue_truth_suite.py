@@ -10,6 +10,7 @@ up; (c) the thumbnails didn't open.
       WhatsApp's text + link
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -75,14 +76,14 @@ async def main() -> bool:
     if scratch:
         os.environ["SASHA_AGAPI_TAP_SECRET"] = "venue-truth-" + uuid.uuid4().hex
     try:
-        ctx = type("C", (), {"account": acct, "surface": "s2", "started": datetime.now(timezone.utc), "user_said": "a spa for two tomorrow at 17:00",
+        ctx = type("C", (), {"account": acct, "surface": "s2", "started": _CLOCK.now(timezone.utc), "user_said": "a spa for two tomorrow at 17:00",
                              "idem": None, "act_name": None, "claimed": None, "session": "venue-truth-" + uuid.uuid4().hex,
                              "turn": "turn_" + uuid.uuid4().hex, "said_before": ""})()
         rd = {"venue": HAMMAM["name"], "place_id": HAMMAM["place_id"], "rungs": {}, "country": "ES"}
         res = {"who": {"name": "Alex Gate", "contact": {"mobile_e164": "+14155550102"}}, "how_many": {"count": 2},
-               "when": {"at": (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT17:00")}, "what": {"category": "spa"}}
+               "when": {"at": (_CLOCK.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT17:00")}, "what": {"category": "spa"}}
         before = len(venue_engine_fake.CALLS)
-        out = await VN.one_decision(ctx, {}, rd, res, res["when"]["at"], datetime.now(timezone.utc), dict(HAMMAM), VT.decision(dict(HAMMAM)))
+        out = await VN.one_decision(ctx, {}, rd, res, res["when"]["at"], _CLOCK.now(timezone.utc), dict(HAMMAM), VT.decision(dict(HAMMAM)))
         calls = venue_engine_fake.CALLS[before:]
         check("(b) followed: AgAPI's act on the instruction — sent in the same turn, nothing waits for a yes (Sasha 381)",
               out.get("status") in ("requested", "confirmed") and str(out.get("line") or "").startswith("Booking now: ")

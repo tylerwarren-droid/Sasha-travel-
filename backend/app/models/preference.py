@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from pydantic import BaseModel
 from typing import Optional, List, Any
 from uuid import UUID, uuid4
@@ -21,7 +22,7 @@ class Preference(BaseModel):
     itinerary_ids: List[UUID] = []
     applies_to_traveller: Optional[UUID] = None
     expedia_filter_params: dict = {}
-    created_at: datetime = datetime.utcnow()
+    created_at: datetime = _CLOCK.real_utcnow()
     last_applied_at: Optional[datetime] = None
     is_active: bool = True
 

@@ -12,6 +12,7 @@ Wiring is the Sasha tab's (docs/sasha/s2-keep-wiring.md).
   ACTIVITY  every save, use, show and deletion: an s2_acts row with its proof (agapi/s2_records.py), in the Activity view.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -24,7 +25,7 @@ from typing import Any, Dict, List, Optional
 from agapi import keep as K
 
 log = logging.getLogger("agapi.keep")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 BIND_TTL = timedelta(minutes=30)          # bound to the next booking: the read-back must come within this
 PAY_TTL = timedelta(minutes=60)           # approved: the payment (and the fill) must come within this
 STORE: Any = None                         # tests: MemoryKeepStore(); otherwise Postgres (037), or the Keep is closed

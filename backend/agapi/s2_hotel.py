@@ -5,6 +5,7 @@ send to a venue, gone: AgAPI's acts are the one sender to venues, and AgAPI has 
 is handed to Tyler; nothing is sent. (Its test hotel and scripted reply went with it.)
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 from datetime import datetime, timezone
@@ -34,7 +35,7 @@ async def hotel_request(ctx, a: dict) -> dict:
         want = str(a["hotel"]).lower()
         stays = [s for s in stays if want in plain_hotel(s.get("title")).lower()] or stays
     stays.sort(key=lambda s: str(s.get("when") or ""))
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = _CLOCK.now(timezone.utc).date().isoformat()
     stay = next((s for s in stays if str(s.get("when") or "") >= today), stays[-1] if stays else None)
     if not stay:
         raise ToolError("no_stay", "there's no booked hotel stay on their account to ask about")

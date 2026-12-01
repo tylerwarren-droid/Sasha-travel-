@@ -11,6 +11,7 @@ The rules (S-80 §0), enforced here:
   4. The booking is the INVITER's: their read-back, their yes, their name. Jon's choice picks a slot; it places nothing.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -31,7 +32,7 @@ from . import sentences as SN
 from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.invitations")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.now(timezone.utc)
 TZ = "Europe/Madrid"
 #: A-1 · the hours per activity (local); a slot is two hours from its start
 HOURS = {"dinner": ((20, 30), (22, 30)), "lunch": ((13, 30), (15, 30)), "breakfast": ((9, 0), (10, 30)),

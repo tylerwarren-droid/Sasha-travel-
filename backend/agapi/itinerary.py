@@ -17,6 +17,7 @@
                never chosen again. The one place that says so; s2_manage and venues.cancel_venue ask it.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import re
@@ -205,7 +206,7 @@ async def venue_rows(account: str, include_cancelled: bool = True) -> List[dict]
     on_agapi = {g["act_id"]: g for g in record or [] if g.get("act_id")}
     records = await VN.venue_bookings(account, include_cancelled=True)
     out: List[dict] = []
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     # Sasha 327 · a train item IS its ticket: its AgAPI act's own row is not listed again (one booking, one row)
     trains = {str(b["agapi_act"]) for b in records if b.get("type") == "train" and b.get("agapi_act")}
     for g in on_agapi.values():   # CR 132 · AgAPI's record is the truth for every booking on it (the hand-overs too); from today on
@@ -331,7 +332,7 @@ async def of(account: str) -> List[dict]:
             p = BP.perks_for(i["kind"], i.get("title") or "", wallet)
             if p:
                 i["perks"] = p
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     keep = [i for i in out if (i["when"] or today)[:10] >= today or
             (i["kind"] == "hotel" and i["when"] and stay_end(i) > today)]
     return sorted(keep, key=lambda i: (i["when"] + ("T15:00" if i["kind"] == "hotel" and len(i["when"]) == 10 else "")) or "9999")   # a stay from check-in
@@ -404,7 +405,7 @@ async def extra_reservations(account: str) -> List[dict]:
 
 async def upcoming(account: str, ladder_rows: List[dict]) -> List[dict]:
     """The reminders' bookings: the old ladder's upcoming rows (as they were read) and the itinerary's other rows still to come."""
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     extra = [r for r in await extra_reservations(account) if r.get("date") and r["date"] >= today
              and r["status"] not in ("cancelled", "declined", "failed")]
     return ladder_rows + extra
@@ -423,7 +424,7 @@ async def find(account: str, a: dict, kinds: tuple = ("act", "ladder", "handover
     if not hit and name:
         hit = [r for r in rows if name in (r.get("venue") or "").lower()]
     if not hit and not rid and not name:
-        today = date.today().isoformat()
+        today = _CLOCK.today().isoformat()
         hit = [r for r in rows if r.get("date") == today] or (rows if len(rows) == 1 else [])
     if not hit:
         raise ToolError("booking_unknown", "which booking? my_plans lists them (with their ids)")

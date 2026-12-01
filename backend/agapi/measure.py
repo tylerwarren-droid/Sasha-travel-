@@ -17,6 +17,7 @@ PRIVACY (counsel): every person/session/act id is hashed (sha256, a server-side 
 and its category word. Rows expire after RETENTION_DAYS (90); the daily job deletes them and says how many.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -104,7 +105,7 @@ def _put(kind: str, rid: str, data: dict, agapi: Optional[str] = None) -> None:
     q = _queue()
     if q is None:
         return
-    row = {"id": rid, "kind": kind, "at": datetime.now(timezone.utc), "data": data, "mv": MEASURE_VERSION, "sasha": commit(),
+    row = {"id": rid, "kind": kind, "at": _CLOCK.real_now(timezone.utc), "data": data, "mv": MEASURE_VERSION, "sasha": commit(),
            "agapi": agapi}
     try:
         q.put_nowait(row)
@@ -690,7 +691,7 @@ async def daily(day: Optional[str] = None) -> dict:
     run = M._run()
     if run is None:
         return {"ok": False, "why": "no store"}
-    mad = datetime.now(ZoneInfo("Europe/Madrid"))
+    mad = _CLOCK.real_now(ZoneInfo("Europe/Madrid"))
     day = day or (mad - timedelta(days=1)).strftime("%Y-%m-%d")
     rows = await run(lambda c: c.fetch("select kind, at, day, data, mv, sasha, agapi from sasha_measures where day = $1::date and kind in ('turn','client','booking')", datetime.strptime(day, "%Y-%m-%d").date()))
     rs = [{"kind": r["kind"], "data": r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])} for r in rows]
@@ -700,7 +701,7 @@ async def daily(day: Optional[str] = None) -> dict:
     except Exception:
         pass
     gone = await run(lambda c: c.execute("delete from sasha_measures where expires_at < now()"))
-    await _write({"id": "d:" + day, "kind": "daily", "at": datetime.now(timezone.utc), "data": {"day": day, "summary": s, "line": summary_line(day, s),
+    await _write({"id": "d:" + day, "kind": "daily", "at": _CLOCK.real_now(timezone.utc), "data": {"day": day, "summary": s, "line": summary_line(day, s),
                   "deleted": str(gone)}, "mv": MEASURE_VERSION, "sasha": commit(), "agapi": None})
     log.info("[measure] daily %s: %s turns, %s bookings, retention %s", day, s["turns"], s["bookings"], gone)
     return {"ok": True, "day": day, "line": summary_line(day, s), "deleted": str(gone), "turns": s["turns"], "bookings": s["bookings"]}
@@ -713,11 +714,11 @@ async def daily_forever() -> None:
     said_on = None
     while True:
         try:
-            if datetime.now(ZoneInfo("Europe/Madrid")).hour >= 7:
+            if _CLOCK.real_now(ZoneInfo("Europe/Madrid")).hour >= 7:
                 await daily()
         except Exception as e:
             log.warning("[measure] daily not made: %s", type(e).__name__)
-        today = datetime.now(ZoneInfo("Europe/Madrid")).date()
+        today = _CLOCK.real_now(ZoneInfo("Europe/Madrid")).date()
         if said_on != today:   # Sasha 324 · the week's real bookings, once at start-up and once a day — numbers only, from the one ledger
             said_on = today
             try:

@@ -15,6 +15,7 @@
   · The 7-day testing expiry: invalid_grant → "Expired, reconnect", the guest told ONCE, the outbox kept until reconnect.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import base64
@@ -37,7 +38,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.calendar")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 SCOPES = ["https://www.googleapis.com/auth/calendar.app.created", "https://www.googleapis.com/auth/calendar.freebusy"]
 CALENDAR_NAME = "Sasha bookings"
 CONSENT = {"v1": ("Sasha will add your bookings to a \"Sasha bookings\" calendar, keep them up to date, and check when "

@@ -18,6 +18,7 @@ Endpoints (found 3 Oct 2026 in the schools' own scripts; docs/campusme/READS.md)
             /register/form?cmd=counts&id=<event>       → {"results":{"results":[{"id":…,"exceed":"0"|"1"}]}}
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import hashlib
@@ -37,7 +38,7 @@ UA = "KanoeCampusMe/0.1 (+https://project.kanoe.ai; read-only campus-visit reade
 UA_TOKEN = "KanoeCampusMe"
 PACE = 4.0            # seconds between requests to one host
 CACHE_S = 15 * 60
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 
 class ReadRefused(Exception):

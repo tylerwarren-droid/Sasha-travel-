@@ -11,6 +11,7 @@ Re-auth: deleting needs a FRESH sign-in (the token's `amr` timestamp within ten 
 a borrowed open laptop must not be able to erase an account. The founder's session header is not a sign-in.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import base64
 import json
@@ -29,7 +30,7 @@ from . import crypto
 
 log = logging.getLogger("booking_signer.vault.gdpr")
 router = APIRouter(prefix="/account", tags=["booking-account"])
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 FRESH_SECONDS = 600
 CONFIRM = "delete everything"
 

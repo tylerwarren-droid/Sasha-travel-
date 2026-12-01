@@ -19,6 +19,7 @@ server; POSTing it records the submission here and answers "Reserva recibida …
 reads the submissions back (GET /api/booking/test-venue/submissions).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -44,7 +45,7 @@ from .store import StorageUnavailable, _row, _uuid_or_none
 log = logging.getLogger("booking_signer.form_rung")
 router = APIRouter(tags=["booking-form-rung"])
 APPROVAL_WINDOW = timedelta(minutes=15)
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 RESPONSE_CHARS = 4000
 TEST_VARIANTS = ("plain", "consent", "captcha", "wizard", "hotel", "email")   # Sasha 157 · "email": no form, an address   # Sasha 155 · "hotel": our test hotel (the same fields)
 

@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from uuid import UUID, uuid4
@@ -62,8 +63,8 @@ class Itinerary(BaseModel):
     conversation_id: Optional[UUID] = None
     review: Optional[Dict[str, Any]] = None
     items: List[ItineraryItem] = []
-    created_at: datetime = datetime.utcnow()
-    updated_at: datetime = datetime.utcnow()
+    created_at: datetime = _CLOCK.real_utcnow()
+    updated_at: datetime = _CLOCK.real_utcnow()
 
 class ItineraryCreate(BaseModel):
     title: str

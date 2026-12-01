@@ -14,6 +14,7 @@ Stored in s2_memory (booking_signer/sql/041_s2_memory.sql); until it's applied, 
 nothing fails). Kept OFFER_FOR (24 h) for the "carry on" line; replaced by the next visit's turns.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import json
 import logging
@@ -23,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 log = logging.getLogger("agapi.s2_memory")
-NOW = lambda: datetime.now(timezone.utc)   # noqa: E731
+NOW = lambda: _CLOCK.real_now(timezone.utc)   # noqa: E731
 KEEP = 20                                  # the lines the model hears (user + Sasha) — read from `messages`
 MESSAGES_MAX = 200                         # Sasha 349 · THE CONVERSATION: every message in and out, each with its cards and its tool
 CARDS_MAX = 12000                          # a message's cards (json chars) kept with it — what the page draws again on return

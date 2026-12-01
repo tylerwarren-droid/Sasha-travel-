@@ -6,6 +6,7 @@ applicant's passport facts), and the daily retention job deletes them; an expire
 Until 028 is applied the memory store runs — a redeploy loses cases, and /api/booking/products/health says so.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import copy
 import json
@@ -17,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from booking_signer.store import StorageUnavailable
 
 EXPIRES = timedelta(days=30)
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 
 PRODUCTS = ("campus", "relocation", "health")   # = 028's CHECK on product_cases.product (the memory store enforces it too)

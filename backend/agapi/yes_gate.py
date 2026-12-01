@@ -5,6 +5,7 @@ checked by yes_one.check at the act's own claim() and consumed there, once. S1 n
 The tools keep their own read-backs and shas (they re-derive the act and refuse if it changed); this gate binds the yes to the read-back
 the person was SHOWN, in the contract's order (AP1–AP9), and is the one place an S2 act can be refused for the yes."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 from datetime import datetime, timezone
 from typing import Dict, Optional, Tuple
@@ -45,7 +46,7 @@ def _turn(ctx) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return _CLOCK.real_now(timezone.utc).isoformat()
 
 
 def _current(act: str, h: dict) -> dict:
@@ -67,7 +68,7 @@ def shown(ctx, name: str, result) -> None:
     if not h or not h.get("sha"):
         return
     key, rb = (ctx.account, act), _RB.get((ctx.account, act))
-    if rb and rb["payload_sha256"] == YES.sha256(_current(act, h)["payload"]) and YES._t(rb["expires_at"]) > datetime.now(timezone.utc):
+    if rb and rb["payload_sha256"] == YES.sha256(_current(act, h)["payload"]) and YES._t(rb["expires_at"]) > _CLOCK.real_now(timezone.utc):
         return
     cur = _current(act, h)
     _RB[key] = YES.read_back(ctx.account, act, cur["operation"], cur["lines"], cur["payload"], ctx.account, _turn(ctx), _now())

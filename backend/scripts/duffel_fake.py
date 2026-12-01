@@ -11,6 +11,7 @@ The LIVE Duffel suite is not lost: it runs on a schedule (scripts/live_suite.py)
 `install()` replaces the one Duffel transport, booking_signer.travel.HTTP (app.services.duffel calls through it since R4).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import copy
 import json
@@ -69,7 +70,7 @@ def _offer_request(body: dict):
     rec_req = _OFFERS[key]["request"]["data"]
     rec_n = max(1, len(rec_req["passengers"]))
     rec_slices = rec_req["slices"]
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     offers = []
     for o in rec["offers"]:
         o["id"] = "off_fx_" + uuid.uuid4().hex[:20]

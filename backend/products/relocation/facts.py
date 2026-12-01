@@ -7,6 +7,7 @@ to your own address"). Two sources for one fact are both kept: the checker compa
 back over one fact that disagrees across documents).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import re
 import unicodedata
@@ -126,7 +127,7 @@ def _date_past(t: str):
     d = parse_date(t)
     if not d:
         return None, "Please write the date like 14 March 1985 or 14/03/1985 (day first)."
-    if d >= date.today().isoformat():
+    if d >= _CLOCK.today().isoformat():
         return None, "That date isn't in the past — could you check it?"
     return d, None
 

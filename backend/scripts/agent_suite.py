@@ -8,6 +8,7 @@ client would, on a scratch guest (Duffel replayed in the gate), cleaned up after
   · get_status says nothing is booked before payment — and the reply guard catches "it's booked"
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -26,7 +27,7 @@ async def cases(a: str) -> None:
     from app.agent import sasha as AG
     from booking_signer import basket as BK, basket_book as BB
     ctx = API.Ctx(account=a, mode="test")
-    start = (date.today() + timedelta(days=60)).isoformat()
+    start = (_CLOCK.today() + timedelta(days=60)).isoformat()
     t0 = time.perf_counter()
     pr = await API.call(ctx, "prepare_trip", {"destination": "Vietnam", "start_date": start, "nights": 6, "party": 2, "origin": "Madrid"})
     t_prep = time.perf_counter() - t0

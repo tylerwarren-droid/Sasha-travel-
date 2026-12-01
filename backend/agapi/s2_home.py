@@ -10,6 +10,7 @@
 The log: s2_not_yet (sql/038_not_yet.sql) once applied; until then this process's memory and Railway's log ([s2-not-yet]).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -147,7 +148,7 @@ async def _run():
 
 
 async def note(account: str, asked: str) -> dict:
-    row = {"id": str(uuid.uuid4()), "who": _who(account), "asked": mask(asked), "at": datetime.now(timezone.utc)}
+    row = {"id": str(uuid.uuid4()), "who": _who(account), "asked": mask(asked), "at": _CLOCK.real_now(timezone.utc)}
     _MEM.append(row)
     log.warning("[s2-not-yet] %s", row["asked"])   # masked: never a number, an address or an email
     run = await _run()

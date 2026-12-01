@@ -2,6 +2,7 @@
 form by form (filled · signed · missing · waiting), its next dated step on the "Move to Madrid" trip, and that tab's title.
 Nothing is written, sent or asked here."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from products import tools as TL  # CR 165 · another tool is pointed to by the Menu, never its word
 
 from datetime import date
@@ -72,7 +73,7 @@ async def package_status(account: str, today: Optional[date] = None) -> Optional
     if after.get("entry_date"):
         con = CONSULATES.get((after.get("consulate") or {}).get("three") or "", {})
         try:
-            days = MV.days(case, con.get("city", "home"), 3, today or date.today())
+            days = MV.days(case, con.get("city", "home"), 3, today or _CLOCK.today())
             if days and days[0]["activities"]:
                 nxt = {"on": days[0]["date"], "text": days[0]["activities"][0]["name"]}
         except Exception:

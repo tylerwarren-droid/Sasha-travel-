@@ -10,6 +10,7 @@ The place of a booking: its location, the city its venue was searched in (a stan
 and only then its time zone's country.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import json
 import logging
@@ -251,7 +252,7 @@ def booking_view(rows: List[dict], today: Optional[str] = None) -> tuple:
     """→ (upcoming, history). Upcoming: not over and today or later (or no day yet), soonest first. History: over (cancelled, declined,
     failed) or past, newest first."""
     from datetime import date as _d
-    today = today or _d.today().isoformat()
+    today = today or _CLOCK.today().isoformat()
     past = [r for r in rows if r.get("status") in OVER or (r.get("date") and str(r["date"]) < today)]
     ids = {id(r) for r in past}
     up = [r for r in rows if id(r) not in ids]
@@ -356,7 +357,7 @@ async def journeys(account: Optional[str], rows: List[dict]) -> dict:
 
 def _upcoming(r: dict) -> bool:
     from datetime import date as _d
-    return not r.get("date") or str(r["date"]) >= _d.today().isoformat()
+    return not r.get("date") or str(r["date"]) >= _CLOCK.today().isoformat()
 
 
 async def _used_since_reset(account: Optional[str]):
@@ -445,7 +446,7 @@ async def product_rows(account: Optional[str]) -> List[dict]:
         return []
     try:
         from products import agenda as AG
-        today = date.today()
+        today = _CLOCK.today()
         items = await AG.agenda(account, today - timedelta(days=30), today + timedelta(days=400))
     except Exception as e:
         log.info("[journeys] no product items: %s", type(e).__name__)

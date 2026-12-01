@@ -9,6 +9,7 @@ model_health names the model's credit. In ONE place, used by the one transport (
 
 A venue's own upstream being down (upstream_unreachable) is NOT an AgAPI outage — that's the venue, said by its tool as before."""
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import contextvars
 import hashlib
@@ -79,7 +80,7 @@ async def note(kind: str, op: str, url: str, key: str, code: Optional[str] = Non
     if not to:
         log.error("[agapi_health] AGAPI OUTAGE (%s: %s) — no founder address to tell", where, kind)
         return {"sent": False, "why": "no founder address"}
-    at = datetime.now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
+    at = _CLOCK.real_now(timezone.utc).strftime("%d %b %Y %H:%M UTC")
     msg = {"from": os.getenv("SASHA_EMAIL_FROM", "").strip(), "to": to,
            "subject": "Sasha can't reach AgAPI — " + SUBJECT.get(code or "", SUBJECT[kind]),
            "text": "\n".join([

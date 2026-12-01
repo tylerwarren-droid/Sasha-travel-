@@ -5,6 +5,7 @@ has no submit). Every request is listed with its sha256 in docs/campusme/READS.m
     cd backend && python -m scripts.campusme_live_read "Yale and Penn in November for my son"
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import pathlib
@@ -19,7 +20,7 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "campusme" / "READS
 
 
 async def main(ask_text: str) -> None:
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     a = RQ.parse(ask_text, now.date())
     found = await CT.find(a, now.date())
     lines = [f"# CampusMe live reads — {now:%Y-%m-%d %H:%M} UTC", "",

@@ -12,6 +12,7 @@ Reading narrowly (§2), enforced here:
   · Each offer is one sentence; its accept is bound to the find's id AND the sentence's hash.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import base64
@@ -32,7 +33,7 @@ from fastapi.responses import JSONResponse
 from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.mailbox")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 SYNC_EVERY_S = 6 * 3600

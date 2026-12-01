@@ -1,3 +1,4 @@
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 import anthropic
 from app.services.llm import SPECIALIST_MODEL
 import json
@@ -160,7 +161,7 @@ Return JSON with these fields (use null for unknown):
   "confidence": {{"origin": 0-1, "destination": 0-1, "dates": 0-1, "budget": 0-1}}
 }}
 
-Current year: {datetime.now().year}. If they say "this summer" use June 15 - Aug 31 of current year.
+Current year: {_CLOCK.today().year}. If they say "this summer" use June 15 - Aug 31 of current year.
 If they say "next year" add 1 to current year."""
 
     response = await client.messages.create(
@@ -207,7 +208,7 @@ def apply_smart_defaults(params: dict) -> dict:
         # Check for season keywords in original message (passed via metadata)
         season = enriched.get("_season_hint", "summer")
         if season in SEASON_DEFAULTS:
-            year = datetime.now().year
+            year = _CLOCK.today().year
             season_data = SEASON_DEFAULTS[season]
             enriched["departure_date_from"] = f"{year}-{_parse_date_str(season_data['start'])}"
             enriched["departure_date_to"] = f"{year}-{_parse_date_str(season_data['end'])}"
@@ -322,7 +323,7 @@ def _generate_date_windows(date_from: str, date_to: str, max_windows: int = 3) -
     """Generate up to 3 evenly-spaced departure date windows across the range."""
     if not date_from:
         # Default to next month
-        next_month = datetime.now() + timedelta(days=30)
+        next_month = _CLOCK.now() + timedelta(days=30)
         date_from = next_month.strftime("%Y-%m-%d")
         date_to = (next_month + timedelta(days=60)).strftime("%Y-%m-%d")
 
@@ -330,7 +331,7 @@ def _generate_date_windows(date_from: str, date_to: str, max_windows: int = 3) -
         start = datetime.strptime(date_from, "%Y-%m-%d")
         end = datetime.strptime(date_to or date_from, "%Y-%m-%d")
     except ValueError:
-        start = datetime.now() + timedelta(days=30)
+        start = _CLOCK.now() + timedelta(days=30)
         end = start + timedelta(days=60)
 
     windows = []

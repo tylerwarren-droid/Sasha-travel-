@@ -13,6 +13,7 @@ call) is then sent under that yes: its approval is {"how": "escalation_plan", "f
 Anything else is refused, and the step is asked for afresh. What the new step says is still bound by its own read-back.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -52,7 +53,7 @@ async def verify(account: str, approval: Any, read_id: Optional[str]) -> Optiona
     made = row.get("created_at")
     if isinstance(made, str):
         made = datetime.fromisoformat(made)
-    if made and datetime.now(timezone.utc) - made > timedelta(days=PLAN_DAYS):
+    if made and _CLOCK.real_now(timezone.utc) - made > timedelta(days=PLAN_DAYS):
         return "the earlier yes is too old to cover this"
     return None
 

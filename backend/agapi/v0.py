@@ -18,6 +18,7 @@ Rules of the contract (they live HERE, not in any prompt):
 docs/agapi/api-v0.md is GENERATED from TOOLS (scripts/agapi_doc.py).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -53,7 +54,7 @@ class Ctx:
     user_said: Optional[str] = None    # the person's own words this turn (Sasha's agent fills it; REST: approval.said)
     session: Optional[str] = None
     calls: List[dict] = field(default_factory=list)   # what was called this turn (for the caller's guards and logs)
-    started: datetime = field(default_factory=lambda: datetime.now(timezone.utc))   # Sasha 210 · when this turn began
+    started: datetime = field(default_factory=lambda: _CLOCK.real_now(timezone.utc))   # Sasha 210 · when this turn began
     idem: Optional[str] = None         # Sasha 215 · the acting call's durable key (call() sets it; claim() takes it once)
     surface: str = "s1"                # Sasha 221 · "s2" only from /s2 (its proxy's header); everything else is S1, as before
     claimed: Optional[str] = None      # the claim this call holds, released if the act is refused before anything is sent
@@ -224,7 +225,7 @@ READ_BACK_TTL_S = 900   # Sasha 215 · a prepared booking or cancellation is act
 
 
 def stale(at: Optional[datetime]) -> bool:
-    return at is None or (datetime.now(timezone.utc) - at).total_seconds() > READ_BACK_TTL_S
+    return at is None or (_CLOCK.real_now(timezone.utc) - at).total_seconds() > READ_BACK_TTL_S
 
 
 # ── shared reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -998,7 +999,7 @@ async def propose_trip(ctx: Ctx, a: dict) -> dict:
     itin["dates"] = PS.dates_for(a["start_date"], nights)
     for i, d in enumerate(itin["days"]):
         d["date"] = (start + timedelta(days=i)).isoformat()
-    trip_id = await PS.save(ctx.account, itin, msg, datetime.now(timezone.utc))
+    trip_id = await PS.save(ctx.account, itin, msg, _CLOCK.now(timezone.utc))
     if not trip_id:
         raise ToolError("plan_not_saved", "the itinerary couldn't be saved on the account")
     # Sasha 251 · the flights read the ONE trip record: there ON its first day, home ON its last (plan_store.leg_days)
@@ -1125,7 +1126,7 @@ async def _swap_world(ctx: Ctx, p: dict, city: str, name: str) -> dict:
     start = date.fromisoformat(str(start)[:10]) if start else None
     msg = (f"Plan a {len(days)}-day trip to {plan.get('country') or city} from {start.day} {start.strftime('%B %Y')} for {plan.get('party') or 2} people."
            if start else f"change the hotel in {city}")
-    await PS.save(ctx.account, plan, msg, datetime.now(timezone.utc))
+    await PS.save(ctx.account, plan, msg, _CLOCK.now(timezone.utc))
     from booking_signer import basket_book as BB
     await BB.store_prices(ctx.account)   # Sasha 249 · the new stay priced once, as it arrives
     return {"city": city, "stay": h["name"], "estimate_eur_per_night": h["est_eur"], **(await _total(ctx, await _plan(ctx)))}
@@ -1151,7 +1152,7 @@ async def swap_stay(ctx: Ctx, a: dict) -> dict:
     if not new or not new.get("days"):
         raise ToolError("swap_failed", "the stay couldn't be changed just now")
     new["party"] = plan.get("party")
-    await PS.save(ctx.account, {**new, "title": plan.get("title") or new.get("title")}, f"change the hotel in {city}", datetime.now(timezone.utc))
+    await PS.save(ctx.account, {**new, "title": plan.get("title") or new.get("title")}, f"change the hotel in {city}", _CLOCK.now(timezone.utc))
     from booking_signer import basket_book as BB
     await BB.store_prices(ctx.account)   # Sasha 249 · the new stay priced once, as it arrives
     p = await _plan(ctx)
@@ -1366,7 +1367,7 @@ def _expired(r: dict) -> bool:
         t = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
     except ValueError:
         return False
-    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)) <= datetime.now(timezone.utc)
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)) <= _CLOCK.now(timezone.utc)
 
 
 async def _still_offered(ctx: Ctx, p: dict, row: dict) -> tuple:
@@ -1493,7 +1494,7 @@ async def hold_booking(ctx: Ctx, a: dict) -> dict:
         raise ToolError("travellers_missing", f"the airline needs each traveller's full name, title and date of birth — {have} of {need} on file")
     kept = await _s1_passport(ctx, p.get("trip_id"))   # Sasha 228 · S1: the passport, up front (never blocks)
     held = _HELD.get(ctx.account)
-    if held and held.get("result") and (datetime.now(timezone.utc) - held["at"]).total_seconds() < 120:   # Sasha 205 · just checked
+    if held and held.get("result") and (_CLOCK.real_now(timezone.utc) - held["at"]).total_seconds() < 120:   # Sasha 205 · just checked
         import hashlib as _h
         cur = await BB.current(ctx.account)
         if cur and _h.sha256("\n".join(BB.lines_of(cur["rows"], cur["party"])).encode()).hexdigest() == held["sha"] and \
@@ -1536,7 +1537,7 @@ async def hold_booking(ctx: Ctx, a: dict) -> dict:
         res["keep"] = kept
     res.update(await _pay_in_card(ctx, q["sha256"], res))   # Sasha 363(a) · ONE ASK: the payment is IN this card
     prev = _HELD.get(ctx.account)   # Sasha 210 · the same words read back again keep the time they were first said
-    at = prev["at"] if prev and prev.get("sha") == q["sha256"] else datetime.now(timezone.utc)
+    at = prev["at"] if prev and prev.get("sha") == q["sha256"] else _CLOCK.real_now(timezone.utc)
     _HELD[ctx.account] = {"sha": q["sha256"], "at": at, "result": res}   # Sasha 205 · book() uses it as is
     return res
 
@@ -1994,7 +1995,7 @@ async def start_count(ctx: Ctx, a: dict) -> dict:
     from agapi import outcomes_week as OW
     if not is_founder(ctx.account):
         raise ToolError("founder_only", "only the founder starts the real count")
-    day = str(a.get("from") or datetime.now(timezone.utc).date().isoformat())[:10]
+    day = str(a.get("from") or _CLOCK.now(timezone.utc).date().isoformat())[:10]
     try:
         date.fromisoformat(day)
     except ValueError:

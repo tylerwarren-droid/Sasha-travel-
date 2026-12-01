@@ -12,6 +12,7 @@ unknown id is a plain 404 that says so.
   GET /api/booking/products/reminders                    CR 10 · the account's dated reminders (not bookings), for "You"
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import os
@@ -83,7 +84,7 @@ async def reminders(request: Request) -> dict:
     from booking_signer.account import account_for
     from datetime import date
     account = account_for(request)
-    today = date.today().isoformat()
+    today = _CLOCK.today().isoformat()
     out = []
     for product, label, get in (("relocation", "Relocation · EX-01", lambda st: (st.get("after") or {}).get("reminders")),
                                 ("health", "Health · new in Madrid", lambda st: st.get("reminders"))):
@@ -197,7 +198,7 @@ async def relocation_790(cid: str) -> Response:
     from datetime import date
     from .relocation import three as TH
     th, st = _three_case(await _case(cid, "relocation"))
-    pdf = TH.fill_790(TH.rows_790(st.get("facts") or {}, date.today()))
+    pdf = TH.fill_790(TH.rows_790(st.get("facts") or {}, _CLOCK.real_today()))
     return Response(pdf, media_type="application/pdf", headers={"content-disposition": 'inline; filename="790-052-prepared-not-signed.pdf"'})
 
 
@@ -207,7 +208,7 @@ async def relocation_790_card(cid: str) -> Response:
     from . import formcard as FC
     from .relocation import three as TH
     th, st = _three_case(await _case(cid, "relocation"))
-    rs = TH.rows_790(st.get("facts") or {}, date.today())
+    rs = TH.rows_790(st.get("facts") or {}, _CLOCK.real_today())
     jpg = FC.card(TH.fill_790(rs), [r["field"] for r in rs], "Filled by Sasha  ·  highlighted = filled for you  ·  NOT signed, NOT paid")
     return Response(jpg, media_type="image/jpeg", headers={"cache-control": "private, max-age=300"})
 
@@ -227,7 +228,7 @@ async def relocation_pack(cid: str) -> Response:
         visa = (vpdf, sign)
     except VF.FormChanged:
         visa = None
-    pdf = TH.pack(th, E.fill(st["rows"]), TH.rows_790(st.get("facts") or {}, date.today()), who, visa)
+    pdf = TH.pack(th, E.fill(st["rows"]), TH.rows_790(st.get("facts") or {}, _CLOCK.real_today()), who, visa)
     return Response(pdf, media_type="application/pdf", headers={"content-disposition": 'inline; filename="visa-pack-print-and-sign.pdf"'})
 
 
@@ -319,7 +320,7 @@ async def _tarjeta_rows(cid: str) -> list:
     st = c["state"]
     if st.get("kind") != "tarjeta":
         raise HTTPException(404, {"ok": False, "rule": "case_not_found", "message": "This page has expired or never existed."})
-    if not st.get("rows") or TS.expired(st, datetime.now(timezone.utc)):
+    if not st.get("rows") or TS.expired(st, _CLOCK.real_now(timezone.utc)):
         if st.get("rows"):
             st["rows"] = None
             await ST.STORE.update(cid, st)
@@ -345,12 +346,12 @@ async def health_case(cid: str) -> dict:
     from .health import sources as HS
     c = await _case(cid, "health")
     st = c["state"]
-    if st.get("values") and (st.get("values_expire_at") or "") <= datetime.now(timezone.utc).isoformat():
+    if st.get("values") and (st.get("values_expire_at") or "") <= _CLOCK.real_now(timezone.utc).isoformat():
         st["values"] = None
         await ST.STORE.update(cid, st)
     if st.get("kind") == "tarjeta" and st.get("rows"):
         from .health import tarjeta as TS
-        if TS.expired(st, datetime.now(timezone.utc)):
+        if TS.expired(st, _CLOCK.real_now(timezone.utc)):
             st["rows"] = None
             await ST.STORE.update(cid, st)
     return {"ok": True, "kind": st.get("kind"), "appointment_type": st.get("appointment_type"), "values": st.get("values"),
@@ -393,7 +394,7 @@ async def officer_return(cid: str, app_id: str) -> dict:
     st = c["state"]
     st.setdefault("returned", {})
     if app_id not in st["returned"]:
-        st["returned"][app_id] = {"at": datetime.now(timezone.utc).isoformat(), "items": app["open_items"],
+        st["returned"][app_id] = {"at": _CLOCK.real_now(timezone.utc).isoformat(), "items": app["open_items"],
                                   "message": OF.return_message(app)}
         await ST.STORE.update(cid, st)
     return {"ok": True, "returned": st["returned"][app_id], "sent": False}

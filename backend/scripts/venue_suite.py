@@ -11,6 +11,7 @@
   WhatsApp-only draft — and never a send without the person's explicit yes in a LATER turn.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -47,7 +48,7 @@ async def real_test_venue(a: str) -> None:
     s, j = await GW.api(a, "PUT", "/api/booking/contact", {"name": "Alex Gate", "mobile": "+447700900211",
                                                             "consent_version": c.get("version"), "consent_sha256": c.get("sha256")})
     ok("VENUE 0: a scratch guest with a contact (fictional, Ofcom's drama range)", s == 200, str(j)[:160])
-    day = (date.today() + timedelta(days=4)).isoformat()
+    day = (_CLOCK.today() + timedelta(days=4)).isoformat()
     v = {"name": "Sasha Test Venue", "city": "Madrid", "country": "ES", "website": test_venue_url("plain"), "what": "dinner"}
     r = await API.call(_ctx(a), "read_booking_route", v)
     ok("VENUE 1 (Sherlock): read_booking_route says AgAPI's ONE decision for it — their own form, Kanoe sends it (Sasha 378 · CR 188)",
@@ -157,8 +158,8 @@ async def routes_offline(a: str) -> None:
     # Sasha 254 · the founder's override paths read the RECORD: this scratch guest gets a founder record IN THIS PROCESS ONLY (the
     # person_access test hook — never a real grant), its mode kept "test" so every AgAPI call it makes still goes to the sandbox
     PA.install({a: {**PA.FOUNDER_PERSON, "mode": "test"}})
-    soon = (datetime.now() + timedelta(hours=20)).strftime("%Y-%m-%d %H:%M").split()
-    later = (date.today() + timedelta(days=6)).isoformat()
+    soon = (_CLOCK.now() + timedelta(hours=20)).strftime("%Y-%m-%d %H:%M").split()
+    later = (_CLOCK.today() + timedelta(days=6)).isoformat()
     v = {"name": "Casa Gate", "city": "Madrid", "country": "ES", "what": "dinner", "party": 2, "place_id": "ChIJcasagatevs"}
 
     async def instruct(args: dict, key: str, via: str = "page") -> dict:

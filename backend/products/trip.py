@@ -13,6 +13,7 @@ products". Her flow then asks its one yes per booking, with its TEST labels, exa
 Nothing is booked here. "Next" (or the button) moves to the following step.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from products import tools as TL  # CR 165 · another tool is pointed to by the Menu, never its word
 
 import logging
@@ -56,7 +57,7 @@ async def _relocation(account: str) -> Optional[dict]:
 
 async def _visits(account: str) -> List[dict]:
     from .campus import schools as SC
-    out, today = [], date.today().isoformat()
+    out, today = [], _CLOCK.today().isoformat()
     for c in await ST.STORE.of_account(account, "campus"):
         st = c["state"]
         x = st.get("session") or {}
@@ -352,7 +353,7 @@ async def web_turn(account: str, message: str, now: Optional[datetime] = None) -
     The plan's state is a product conversation keyed "web:<account>" (30-day expiry, like every case)."""
     from booking_signer.guest_whatsapp import Out
     from datetime import timezone
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.now(timezone.utc)
     from booking_signer import guest_whatsapp as GW
     if GW.FLIGHT.search(message or "") or GW.HOTEL.search(message or ""):
         return None                     # a hand-off sentence (or a complete request) is Sasha's: never loops back here

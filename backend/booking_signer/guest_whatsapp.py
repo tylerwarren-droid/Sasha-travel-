@@ -20,6 +20,7 @@ called in process (no HTTP to ourselves) as that guest's own account. What is ne
 Steps 11–12 (the production sender, templates outside 24 hours, voice notes) wait for counsel (F-1) and are not here.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -47,7 +48,7 @@ from .store import StorageUnavailable
 from .vault import guard as G
 
 log = logging.getLogger("booking_signer.guest_whatsapp")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 CONSENT = {"v2": ("Sasha by Kanoe will message you on WhatsApp about the bookings you ask for: confirmations, progress "
                   "and receipts. Reply STOP at any time to stop."),

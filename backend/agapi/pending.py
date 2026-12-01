@@ -15,6 +15,7 @@ a payment under way (never copied into the record).
   resolve_yes(...) the ONE reading of a bare yes — what it answers, or that nothing waits for one.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 from datetime import datetime, timezone
@@ -30,7 +31,7 @@ NOTHING = "Nothing is waiting for a yes right now — what would you like to do?
 def _fresh(at: Any, secs: int) -> bool:
     try:
         t = at if isinstance(at, datetime) else datetime.fromisoformat(str(at))
-        return (datetime.now(timezone.utc) - t).total_seconds() <= secs
+        return (_CLOCK.real_now(timezone.utc) - t).total_seconds() <= secs
     except Exception:
         return False
 
@@ -82,7 +83,7 @@ async def now(account: str) -> Dict[str, Any]:
 
 async def hold_pick(account: str, pick: Dict[str, Any]) -> None:
     from agapi import s2_memory as MEM
-    await MEM.put_kinds(account, {PICK_KIND: {**pick, "at": datetime.now(timezone.utc).isoformat()}})
+    await MEM.put_kinds(account, {PICK_KIND: {**pick, "at": _CLOCK.real_now(timezone.utc).isoformat()}})
 
 
 async def drop_pick(account: str) -> None:

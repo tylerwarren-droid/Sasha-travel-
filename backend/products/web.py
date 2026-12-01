@@ -10,6 +10,7 @@ plan's hand-off and the itinerary are the same — only the channel's words diff
 Sasha's conduct() calls it (her wiring, marked "CR 16"); `mode` opens a product on the first turn of an embedded chat.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 from datetime import datetime, timezone
@@ -103,7 +104,7 @@ async def web_turn(user_id: Optional[str], message: str, mode: Optional[str] = N
         return None
     from booking_signer import guest_whatsapp as GW
     from . import whatsapp as PW
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.now(timezone.utc)
     key = f"web:{user_id}"
     body = (message or "").strip()
     if mode and not body and not payload and not media:
@@ -174,7 +175,7 @@ async def in_context(user_id: Optional[str], message: str, signed_in: Optional[b
     if not user_id or signed_in is not True:
         return None
     from . import whatsapp as PW
-    now = now or datetime.now(timezone.utc)
+    now = now or _CLOCK.now(timezone.utc)
     if not PW._REL.search(message or "") or not PW.for_sasha(message, [], now):
         return None
     ch = {"wa_id_sha256": f"web:{user_id}", "account_id": user_id}

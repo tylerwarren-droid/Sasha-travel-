@@ -15,6 +15,7 @@ The models are real (not deterministic). Sasha 212: each conversation runs ONCE 
 database pooler running out of session slots (fixed in store.py), not chance; VOICE_LOOP_ATTEMPTS can allow more, off by default.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import os
@@ -28,7 +29,7 @@ from typing import Optional
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.flight_suite import RESULTS, ok  # noqa: E402
 
-_DAY = date.today() + timedelta(days=45)
+_DAY = _CLOCK.today() + timedelta(days=45)
 WHEN = f"{_DAY.day} {_DAY.strftime('%B')}"
 ALL_IN_ONE = f"Hi, I'm Tyler. Two of us, Vietnam for 8 nights from {WHEN}, beaches and food, flying from Madrid."
 TWO = "Tyler Warren, Mr, born 1 February 1980; and Sam Warren, Ms, born 3 March 1982."
@@ -79,7 +80,7 @@ async def one(name: str, steps: list, travellers: str, ends_paid: bool, country:
         return await GW.STORE.channel_for(GW.wa_key(num)) is not None
     number = await GI.run_mobile(n, _taken)
     c = GW.consent()
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     await GW.STORE.link({"account_id": a, "wa_id_sha256": GW.wa_key(number), "number_e164": number, "linked_at": now, "consent_at": now,
                          "consent_wording_version": c["version"], "consent_text_sha256": c["sha256"]})
     captured[GW.wa_key(number)] = []
@@ -301,7 +302,7 @@ async def probe(prefix: str = "5 ·", times: int = 6) -> dict:
 
 
 def write_report(results: list, path: str) -> None:
-    lines = [f"# Sasha 210 · the full loop — ten scripted voice conversations ({datetime.now(timezone.utc):%d %b %Y %H:%M} UTC)", "",
+    lines = [f"# Sasha 210 · the full loop — ten scripted voice conversations ({_CLOCK.real_now(timezone.utc):%d %b %Y %H:%M} UTC)", "",
              "| # | conversation | turns | result | retried | first sound, median ms |", "|---|---|---|---|---|---|"]
     med = lambda xs: sorted(xs)[len(xs) // 2] if xs else "—"
     for r in results:

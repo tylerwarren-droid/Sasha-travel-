@@ -14,6 +14,7 @@ Every read and write is scoped to the account (the service role bypasses RLS, so
 that only reads; writes raise BasketError with the reason (the caller says it — never a fake success).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import json
@@ -330,7 +331,7 @@ async def _supersede(conn, account: str, trip_id: str, slice_key: Optional[str],
     rows = await conn.fetch("select id, provider_ref, snapshot from trip_basket_items where account_id = $1 and trip_id = $2 "
                             "and kind = 'flight' and state = 'suggested' and coalesce(slice_key, '') = coalesce($3, '')",
                             uuid.UUID(account), uuid.UUID(trip_id), slice_key)
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     plan = supersede_plan([dict(r) for r in rows], new_refs, now)
     if plan["drop"]:
         await conn.execute("delete from trip_basket_items where account_id = $1 and id = any($2::uuid[]) and state = 'suggested'",

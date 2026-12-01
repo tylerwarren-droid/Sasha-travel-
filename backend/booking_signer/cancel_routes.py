@@ -15,6 +15,7 @@ then the reservation keeps its status and the guest is told it is asked, not don
 are recomputed at the yes, and the yes must match their hash.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -37,7 +38,7 @@ from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.cancel_routes")
 router = APIRouter(prefix="/reservations", tags=["booking-cancel"])
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 #: how a pending cancellation is marked on the booking's attempts — a reply on that channel is read as an answer to IT
 CANCEL_REQUESTED = "cancel request:"

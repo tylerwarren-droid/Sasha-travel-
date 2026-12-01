@@ -14,6 +14,7 @@ The rules, each enforced here (docs/sasha/S-83-proactive-sasha.md §1):
     estimate presented as a travel time. Route durations are not stored.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import logging
@@ -31,7 +32,7 @@ from . import sentences as SN
 from .store import StorageUnavailable
 
 log = logging.getLogger("booking_signer.proactive")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 TICK_S = 60
 QUIET = (22, 8)                      # 22:00–08:00 local (the consent text says so: change both together)
 DAY_BEFORE_AT = dtime(18, 0)

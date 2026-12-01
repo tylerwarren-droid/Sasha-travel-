@@ -4,6 +4,7 @@ their words, never instructions). Postgres when booking_signer/sql/036_s2_activi
 said in the log once. Every function is account-scoped; none raises for a missing table.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import json
 import logging
@@ -14,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from agapi import powers as P
 
 log = logging.getLogger("agapi.s2.records")
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 ACTS: List[dict] = []                                 # memory fallback (until 036 is applied)
 CONTACTS: Dict[tuple, dict] = {}                      # (account, number) → contact
 REPLIES: List[dict] = []

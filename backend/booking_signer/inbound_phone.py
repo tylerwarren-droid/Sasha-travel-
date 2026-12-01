@@ -15,6 +15,7 @@
     PROPOSAL; a stop ends every channel (S-56); anything else is recorded and shown as written.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import base64
@@ -35,7 +36,7 @@ from .store import StorageUnavailable, _row, _uuid_or_none
 log = logging.getLogger("booking_signer.inbound_phone")
 router = APIRouter(prefix="/twilio", tags=["booking-phone-inbound"])
 MATCH_WINDOW = timedelta(days=30)
-NOW = lambda: datetime.now(timezone.utc)
+NOW = lambda: _CLOCK.real_now(timezone.utc)
 
 _GREETING = ("Hola, ha llamado a Sasha, la concierge de inteligencia artificial de Kanoe. Si llama por una reserva, "
              "deje su mensaje después de la señal: queda grabado y llega a la reserva.",

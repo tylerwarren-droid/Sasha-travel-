@@ -18,6 +18,7 @@ masks, the same refusals, the same envelope.
             which a 9-character passport number would not survive.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import hmac
@@ -207,7 +208,7 @@ def normalise(kind: str, value: dict) -> Dict[str, str]:
         out[f] = v
     if k == "national_id" and out.get("country") == "ES" and not _dni_ok(out["kind"], out["number"]):
         raise Refused("/value/number", "checksum", f"That isn't a valid {out['kind'].upper()} (its letter doesn't match).")
-    if k == "passport" and out["expires_on"] < date.today().isoformat():
+    if k == "passport" and out["expires_on"] < _CLOCK.today().isoformat():
         raise Refused("/value/expires_on", "expired", "That passport has expired — it can't be used to travel.")
     return out
 

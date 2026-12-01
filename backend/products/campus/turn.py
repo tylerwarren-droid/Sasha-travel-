@@ -6,6 +6,7 @@ visit in their bookings and calendar → the school's own confirmation pasted �
 State lives in the guest's `pending` (kind "product") and, from the yes on, in a product case (store.py).
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import asyncio
 import hashlib
@@ -652,10 +653,10 @@ def claims(pend: dict, body: str, payload: str, media: list) -> bool:
     if payload.startswith(("cm:", "cmyes:", "cmno:")):
         return True
     if step == "ask":
-        a = RQ.parse(t, date.today())
+        a = RQ.parse(t, _CLOCK.today())
         return bool(a.schools or a.unreadable or a.month or a.day or a.dom or re.search(r"(?i)\b(campus|tour|visit)", t))
     if step == "cards":
-        a = RQ.parse(t, date.today())
+        a = RQ.parse(t, _CLOCK.today())
         return _pick(pend, t, payload) is not None or bool(a.schools or a.month or a.day or a.dom or a.unreadable or a.who
                                                             or _PARTY.search(t))
     if step == "profile":

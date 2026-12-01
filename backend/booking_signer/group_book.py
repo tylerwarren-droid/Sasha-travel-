@@ -14,6 +14,7 @@ Sasha's resolver (keep_resolver.py) inside its one supplier call, under a grant 
                                   refunds, the total, the REAV note — TEST in test mode
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 from kanoe_contract import ERR, OP  # Sasha 374 · THE ONE generated contract (CR 186)
 
 import asyncio
@@ -1180,7 +1181,7 @@ async def invoice(account: str, movement_id: str) -> Dict[str, Any]:
                         "refund": _eur(fl)})
     test = True
     return {"to": mv.get("company"), "movement": {k: mv.get(k) for k in ("destination", "starts_on", "ends_on", "hotel_area")},
-            "number": f"KAN-{str(mv['id'])[:8].upper()}{'-TEST' if test else ''}", "date": date.today().isoformat(), "test": test,
+            "number": f"KAN-{str(mv['id'])[:8].upper()}{'-TEST' if test else ''}", "date": _CLOCK.real_today().isoformat(), "test": test,
             "lines": lines, "adjustments": adj, "total": _eur(total), "total_minor": total, "currency": "EUR", "reav": REAV}
 
 

@@ -17,6 +17,7 @@ yes that restates the day, the time and the number. A forwarded message is read 
 guest's covering note, never a header.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import logging
@@ -160,7 +161,7 @@ async def held(account: Optional[str], now: Optional[datetime] = None) -> List[d
     from agapi import s2_memory as M
     kept = await M.kind(account, HELD_KIND)
     rows = [dict(r) for r in kept if isinstance(r, dict)] if isinstance(kept, list) else []
-    cut = (now or datetime.now().astimezone()) - timedelta(days=HOLD_DAYS)
+    cut = (now or _CLOCK.real_now().astimezone()) - timedelta(days=HOLD_DAYS)
 
     def recent(r: dict) -> bool:
         try:

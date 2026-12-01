@@ -6,6 +6,7 @@ guest_booked ("booked by you") until the school's own confirmation is pasted; `c
 which the calendar trigger (sql/022) picks up. Without a database it returns None and the chat says so plainly.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import urllib.parse
@@ -92,7 +93,7 @@ def ics(s: dict, x: dict, uid: str, confirmed: bool) -> str:
         return t.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
     return "\r\n".join([
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kanoe//CampusMe//EN", "METHOD:PUBLISH", "BEGIN:VEVENT",
-        f"UID:{uid}@campusme.kanoe.ai", f"DTSTAMP:{datetime.now(ZoneInfo('UTC')):%Y%m%dT%H%M%SZ}",
+        f"UID:{uid}@campusme.kanoe.ai", f"DTSTAMP:{_CLOCK.real_now(ZoneInfo('UTC')):%Y%m%dT%H%M%SZ}",
         f"DTSTART:{a:%Y%m%dT%H%M%SZ}", f"DTEND:{b:%Y%m%dT%H%M%SZ}", f"SUMMARY:{esc(name_of(s, x))}",
         f"LOCATION:{esc((x.get('location') or '') + ', ' + s['full_name'] + ', ' + s['city'])}",
         f"DESCRIPTION:{esc(('Confirmed by the school in writing.' if confirmed else 'Registered on your word; the school confirms by email.') + ' Registration page: ' + x['form_url'])}",

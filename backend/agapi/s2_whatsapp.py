@@ -13,6 +13,7 @@ messages.send_whatsapp (agapi/powers.py). Wiring is the Sasha tab's (docs/sasha/
                   someone is kept as THEIR words (untrusted) for that person, opens the window, and is never answered by the model.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import os
@@ -90,7 +91,7 @@ async def on_contact_message(sender: str, body: str) -> Optional[str]:
         number = P._phone(sender)
     except P.Refused:
         return None
-    now = datetime.now(timezone.utc)
+    now = _CLOCK.real_now(timezone.utc)
     cs = [c for c in await REC.contacts_for_number(number)
           if datetime.fromisoformat(str(c["first_contact_at"]).replace("Z", "+00:00")) > now - REPLY_KEEP]
     if not cs:

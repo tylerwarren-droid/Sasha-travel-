@@ -18,6 +18,7 @@ its own. A follow-up ("try once more", R3/R5/R6) is venue.call_again → Sasha d
                                 second path, retired). Its own caps stay as the server's net.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import uuid
@@ -31,7 +32,7 @@ PLAN_KEY = "call_plan_id"   # Sasha 269 · the act's open call this row dials (C
 
 
 def NOW() -> datetime:
-    return datetime.now(timezone.utc)
+    return _CLOCK.real_now(timezone.utc)
 
 
 def act_of(call: Optional[dict]) -> Optional[str]:

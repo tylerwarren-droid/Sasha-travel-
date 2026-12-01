@@ -18,6 +18,7 @@ against Sasha's own records. The in-process allow-list (grant / revoke, lost on 
 The values pass THROUGH: never logged (counts and rules only), never kept, never in a model's context.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import hashlib
 import hmac
@@ -71,7 +72,7 @@ async def own_accounts() -> Set[str]:
         return set()
     try:
         from datetime import datetime, timedelta, timezone
-        day = datetime.now(timezone.utc).replace(microsecond=0)
+        day = _CLOCK.real_now(timezone.utc).replace(microsecond=0)
         win = {"from": (day - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "to": day.strftime("%Y-%m-%dT%H:%M:%SZ")}   # its required window
         env = await AR.post(url, key, OP.USAGE_GET, win, 20.0)
         acct = (env.get("result") or {}).get("account") if env.get("ok") else None

@@ -22,6 +22,7 @@ PERSON-HELD connections are kept here. PLATFORM connections (AgAPI, the WhatsApp
 not the person's: their health is said in the turn that needs them (CONNECTIONS[...]["noticed"] names where), never kept per person.
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import re
@@ -57,7 +58,7 @@ def transient(rule: str) -> bool:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return _CLOCK.real_now(timezone.utc)
 
 
 async def _get(account: str) -> Dict[str, dict]:

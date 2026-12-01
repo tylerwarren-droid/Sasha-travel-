@@ -11,6 +11,7 @@ the person's yes in a LATER turn, recorded with its proof. /s2 only (never in S1
                      (a restaurant or spa: cancel_venue, already S2's)
 """
 from __future__ import annotations
+import sasha_clock as _CLOCK  # Sasha 431 · the one clock
 
 import logging
 import re
@@ -36,7 +37,7 @@ def _yes(said: str, *, cancel: bool = False, ok: bool = False) -> bool:
 def _hold(ctx, tool: str, lines: List[str], **extra) -> None:
     import hashlib
     _HELD[ctx.account] = {"tool": tool, "sha": hashlib.sha256("\n".join(lines).encode()).hexdigest(), "lines": lines,
-                          "at": datetime.now(timezone.utc), **extra}
+                          "at": _CLOCK.real_now(timezone.utc), **extra}
 
 
 def _held(ctx, tool: str) -> Optional[dict]:
@@ -53,7 +54,7 @@ def _held(ctx, tool: str) -> Optional[dict]:
 async def _record(account: str, kind: str, state: str, proof: dict, about: str) -> None:
     try:
         from agapi import s2_records as REC
-        await REC.record(account, kind, state, {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **proof}, about)
+        await REC.record(account, kind, state, {"at": _CLOCK.real_now(timezone.utc).isoformat(timespec="seconds"), **proof}, about)
     except Exception as e:   # 039 not applied yet: the act stands; its Activity row waits
         log.info("[s2-manage] activity not recorded (%s): %s", kind, type(e).__name__)
 
@@ -126,7 +127,7 @@ def _arrive(b: dict, a: dict) -> Optional[str]:
         return str(a["arrive"]).zfill(5)
     mins = a.get("minutes")
     if isinstance(mins, (int, float)) or str(mins or "").isdigit():
-        t = datetime.combine(date.today(), time.fromisoformat(str(b["time"])[:5])) + timedelta(minutes=int(mins))
+        t = datetime.combine(_CLOCK.today(), time.fromisoformat(str(b["time"])[:5])) + timedelta(minutes=int(mins))
         return t.strftime("%H:%M")
     return None
 
@@ -443,7 +444,7 @@ async def change_booking(ctx, a: dict) -> dict:
             if not q.get("possible"):
                 return {"flight": True, "status": "not_possible", "say": q.get("say")}
             off = {"order_id": it["order_id"], "new_date": new_date, "leg": a.get("leg"), "options": q.get("options") or [q],
-                   "default": q["change_offer_id"], "at": datetime.now(timezone.utc)}
+                   "default": q["change_offer_id"], "at": _CLOCK.real_now(timezone.utc)}
             _CHANGE[ctx.account] = off
         if pick is None:
             pick, named = _option_named(off["options"], a, said)

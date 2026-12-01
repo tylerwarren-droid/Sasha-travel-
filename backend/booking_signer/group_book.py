@@ -72,12 +72,11 @@ async def _call(account: str, op: str, body: dict, approval: Optional[str] = Non
     url, key = await AR.client_for(FAMILY, account)
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "AgAPI's sandbox key isn't set here"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": idem or "s334_" + secrets.token_hex(12),
-         **({"AgAPI-Approval-Id": approval} if approval else {})}
-    return await AR.post(url, key, op, body, h, act_timeout() if is_act(op, body, approval) else TIMEOUT_S)
+    # Sasha 427 · a group act's ONE key (act_key) and the Approval travel as the contract package builds them (agapi_route.post)
+    return await AR.post(url, key, op, body, act_timeout() if is_act(op, body, approval) else TIMEOUT_S, approval=approval, idempotency_key=idem)
 
 
-async def _send(account: str, op: str, body: dict, idem: str, approval: Optional[str] = None) -> Dict[str, Any]:
+async def _send(account: str, op: str, body: dict, idem: Optional[str] = None, approval: Optional[str] = None) -> Dict[str, Any]:
     """Sasha 371b · THE ONE WAY a group act is sent: no answer (a dropped connection, a timeout, AgAPI still working on it, busy) → the SAME
     request with the SAME key, after the time AgAPI gives (or a short wait), a few times — AgAPI then answers with its ONE record. Still no
     answer → returned as it is; the record (group.bookings by movement) says what happened."""
@@ -276,7 +275,7 @@ async def _records(account: str, movement_id: str) -> List[dict]:
     org = await _organiser(account)
     if not org:
         raise Unread("the organiser isn't known to AgAPI just now")
-    r = await _send(account, OP.GROUP_BOOKINGS, {"end_user": org, "movement_id": str(movement_id)}, "s376_read_" + secrets.token_hex(12))
+    r = await _send(account, OP.GROUP_BOOKINGS, {"end_user": org, "movement_id": str(movement_id)})   # Sasha 427 · a read carries no key (CR 238)
     if not r.get("ok"):
         raise Unread((r.get("error") or {}).get("code") or "unread")
     return (r.get("result") or {}).get("bookings") or []

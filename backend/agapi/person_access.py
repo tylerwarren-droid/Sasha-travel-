@@ -85,8 +85,7 @@ async def _agapi(op: str, body: dict) -> Dict[str, Any]:
     url, key = AR.endpoint("live")
     if not key:
         return {"ok": False, "error": {"code": "not_configured", "message": "the access record isn't readable here (no key)"}}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json"}
-    return await AR.post(url, key, op, body, h, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
+    return await AR.post(url, key, op, body, TIMEOUT_S)   # Sasha 261 · the one transport (agapi_route.post): an AgAPI outage is named there, once, for every family
 
 
 CALL: Callable[[str, dict], Awaitable[Dict[str, Any]]] = _agapi

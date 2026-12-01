@@ -1,17 +1,12 @@
 {
- "package": "kanoe-contract (python)",
- "version": "1.104.0",
- "agapi_commit": "ab7a205",
- "source": "agapi packages/kanoe-contract/python/kanoe_contract/",
+ "source": "agapi packages/kanoe-contract/ (+ spec/ext/vectors for the vectors)",
+ "agapi_commit": "58b5558ee643c2b26e510979a7f2457791084066",
  "files": {
-  "__init__.py": "f3b8477836adda9174d025bd83700b1701febe965c56f9c1ddddc0f20e5843a6",
-  "ratchet.py": "a47643c01eaacc72f392979a63ebdd9df9e1a944003632e6572ab74ae64595ca"
+  "__init__.py": "8a8108f1b0c72fa6e78c0ebca8c768132e913f02a98ca46b16991ef7a1b2cf6a",
+  "ratchet.py": "a47643c01eaacc72f392979a63ebdd9df9e1a944003632e6572ab74ae64595ca",
+  "AGAPI_MANIFEST.json": "a59f3e6e2d02fe57dcd0c4a60ba75f770511643dd213856e6d4a13c21354eb99"
  },
  "vectors": {
   "vectors/whatsapp_card.json": "6569088b594ab549c009a88a70e95dbe8a328ea9d197d3e66042296a6373116b"
- },
- "spec": {
-  "source": "agapi spec/ at ab7a2059f13cc421526eceb39212ba99d27ddc43 — every file AGAPI_MANIFEST.json's sources_sha256 lists, byte-identical (Sasha 426)",
-  "checked_by": "tests/test_s426_contract_requests.py (the MANIFEST's own sums; no file missing, none extra)"
  }
 }

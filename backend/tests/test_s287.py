@@ -406,10 +406,10 @@ class TheLane(unittest.TestCase):
                 seen.update(headers or {})
                 return R()
         with mock.patch("httpx.AsyncClient", Client):
-            run(AR.post("https://agapi.test", "k", "venue.profile", {}, {"Authorization": "Bearer k"}, 5))
+            run(AR.post("https://agapi.test", "k", "venue.profile", {}, 5))
             self.assertNotIn("AgAPI-Lane", seen)
             with AR.lane("background"):
-                run(AR.post("https://agapi.test", "k", "venue.profile", {}, {"Authorization": "Bearer k"}, 5))
+                run(AR.post("https://agapi.test", "k", "venue.profile", {}, 5))
         self.assertEqual(seen["AgAPI-Lane"], "background")
 
 

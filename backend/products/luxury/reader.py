@@ -1,7 +1,7 @@
 """Sasha 419 · THE LUXURY READER, for Julia: AgAPI's offseason.deltas (DESIGN §3.1), the ONE source of every figure she says.
 
 Read with Sasha's own key (§3.1 (b); KANOE 13:29) through the one route (agapi_route's pinned family "offseason", live) and the one
-transport (agapi_route.post). Typed by the vendored contract (kanoe_contract 1.104.0): the op by OP, the request's fields and levels by
+transport (agapi_route.post). Typed by the vendored contract (kanoe_contract): the op by OP, the request's fields and levels by
 OffseasonDeltasIn. A failed call (not configured, timeout, non-200, unknown_operation until CR 229) is UNREAD — never "nothing measured".
 """
 from __future__ import annotations
@@ -51,8 +51,7 @@ async def deltas(args: Mapping[str, Any]) -> Dict[str, Any]:
     url, key = await AR.client_for(FAMILY)
     if not key:
         return {"ok": False, "why": "not_configured"}
-    h = {"Authorization": f"Bearer {key}", "content-type": "application/json"}
-    env = await AR.post(url, key, KC.OP.OFFSEASON_DELTAS, request_body(args), h, TIMEOUT_S)
+    env = await AR.post(url, key, KC.OP.OFFSEASON_DELTAS, request_body(args), TIMEOUT_S)   # Sasha 427 · the package builds the request
     res = env.get("result") if isinstance(env, dict) and env.get("ok") else None
     if not isinstance(res, dict) or not isinstance(res.get("items"), list):
         return {"ok": False, "why": str(((env or {}).get("error") or {}).get("code") or "unreadable")}

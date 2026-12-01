@@ -104,8 +104,8 @@ class TheTurn(unittest.TestCase):
         import app.services.llm as LLM
         seen, calls = [], []
 
-        async def post(url, key, op, body, headers, timeout):
-            calls.append((url, key, op, body, headers.get("Authorization")))
+        async def post(url, key, op, body, timeout, **kw):   # Sasha 427 · agapi_route.post builds every header from key + the package
+            calls.append((url, key, op, body, kw))
             return reader(body)
         with mock.patch.object(LLM, "client", scripted(steps, seen)), \
                 mock.patch("agapi.agapi_route.post", post), \
@@ -139,9 +139,9 @@ class TheTurn(unittest.TestCase):
 
     def test_the_one_source_sashas_key_the_one_route_the_published_op(self):
         _, calls, seen = self.go(self.ASK + [[B(type="text", text="Hi.")]], lambda b: {"ok": True, "result": OUT[0]})
-        (url, key, op, body, auth), = calls
-        self.assertEqual((url, op, body), ("https://agapi.example", KC.OP.OFFSEASON_DELTAS, {"level": "destination"}))
-        self.assertEqual(auth, "Bearer " + "agp_live_" + "x" * 32)            # Sasha's own key (§3.1 b), via the one route
+        (url, key, op, body, kw), = calls
+        self.assertEqual((url, op, body, kw), ("https://agapi.example", KC.OP.OFFSEASON_DELTAS, {"level": "destination"}, {}))
+        self.assertEqual(key, "agp_live_" + "x" * 32)                        # Sasha's own key (§3.1 b), via the one route
         self.assertIn('"rob_h1"', str(seen[-1]))                             # the model saw the items WITH their ids
 
     def test_a_made_up_figure_never_reaches_her_voice(self):

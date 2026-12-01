@@ -58,7 +58,7 @@ class TheOneTransportNamesAnOutage(unittest.TestCase):
             noted.append(kind)
         AR._WAIT.clear()   # Sasha 325 · each case its own AgAPI: no Retry-After held from the case before
         with mock.patch.object(httpx, "AsyncClient", client(answer)), mock.patch.object(AH, "note", note):
-            env = run(AR.post("https://agapi.test", "k", "venue.prepare_booking", {}, {}, 5.0))
+            env = run(AR.post("https://agapi.test", "k", "venue.prepare_booking", {}, 5.0))
         return env, noted
 
     def test_402_budget_exhausted_is_a_limit(self):
@@ -97,7 +97,7 @@ class AFailureIsLoggedWithItsCauseOnly(unittest.TestCase):
         env = {"ok": False, "error": {"code": "upstream_failed", "message": "The receipts couldn't be read (BadRequestError); nothing was kept."}}
         with mock.patch.object(httpx, "AsyncClient", client(Resp(502, env))), mock.patch.object(AH, "note", mock.AsyncMock()), \
                 self.assertLogs("agapi.route", "WARNING") as cm:
-            run(AR.post("https://agapi.test", "k", "subscriptions.find", {"emails": {"messages": [{"text": "PRIVATE"}]}}, {}, 5.0))
+            run(AR.post("https://agapi.test", "k", "subscriptions.find", {"emails": {"messages": [{"text": "PRIVATE"}]}}, 5.0))
         [line] = cm.output
         self.assertIn("subscriptions.find → HTTP 502 upstream_failed in", line)
         self.assertIn("cause BadRequestError", line)

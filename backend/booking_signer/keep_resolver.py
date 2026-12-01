@@ -73,7 +73,7 @@ async def own_accounts() -> Set[str]:
         from datetime import datetime, timedelta, timezone
         day = datetime.now(timezone.utc).replace(microsecond=0)
         win = {"from": (day - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "to": day.strftime("%Y-%m-%dT%H:%M:%SZ")}   # its required window
-        env = await AR.post(url, key, OP.USAGE_GET, win, {"Authorization": f"Bearer {key}", "content-type": "application/json"}, 20.0)
+        env = await AR.post(url, key, OP.USAGE_GET, win, 20.0)
         acct = (env.get("result") or {}).get("account") if env.get("ok") else None
     except Exception as e:
         log.warning("[keep_resolver] AgAPI's account wasn't read: %s", type(e).__name__)

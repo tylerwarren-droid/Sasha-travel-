@@ -1,4 +1,4 @@
-"""GENERATED from AgAPI's spec/ by tools/contract/generate.py (CR 186) — DO NOT EDIT. Change spec/, regenerate, bump the release.
+"""GENERATED from AgAPI's spec/ (and offseason.deltas' level table, from its reader) by tools/contract/generate.py (CR 186) — DO NOT EDIT. Change the source, regenerate, bump the release.
 THE RATCHET for a Python repo (Sasha): fails on any HAND-WRITTEN copy of the contract — an AgAPI operation name or an AgAPI error code
 written as a string instead of kanoe_contract.OP / ERR. An operation name counts anywhere. An error code counts where it is the contract's:
 compared with something named `code` (== / != / in), or in a collection made only of AgAPI's error codes (RESEND = ("…", "…")).

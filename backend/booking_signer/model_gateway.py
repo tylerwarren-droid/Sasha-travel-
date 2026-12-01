@@ -339,13 +339,19 @@ class _PgReplays:
 
 
     async def last_voice_proof(self) -> Optional[datetime]:
-        """Sasha 431 · when the gate's voice proof last booked on the sandbox (on the gate's own pass records)."""
-        return await _db(lambda c: c.fetchval("select max((data->>'voice_proof_at')::timestamptz) from sasha_measures "
-                                              "where id like 'gate_pass:%' and data ? 'voice_proof_at'"))
+        """Sasha 431/433 · when the gate's voice proof last BOOKED on the sandbox (an AgAPI act — what AgAPI's R10 counts). A proof that
+        booked nothing is recorded too, as a failure, and is never read here."""
+        return await _db(lambda c: c.fetchval("select max((data->>'at')::timestamptz) from sasha_measures "
+                                              "where id like 'gate_voice_proof:%' and (data->>'booked')::boolean"))
 
-    async def mark_voice_proof(self, build: str) -> None:
-        await _db(lambda c: c.execute("update sasha_measures set data = data || jsonb_build_object('voice_proof_at', now()) where id = $1",
-                                      f"gate_pass:{build}"))
+    async def mark_voice_proof(self, build: str, outcome: dict) -> None:
+        """Sasha 433 · the proof's outcome, on ITS OWN record (gate_voice_proof:<build>) — never on gate_pass:<build>, whose existence
+        means "this build's recordings may be replayed": writing the proof there could mark a build passed that never was."""
+        await _db(lambda c: c.execute(
+            "insert into sasha_measures (id, kind, at, day, data, mv, sasha, agapi, expires_at) values ($1, 'model_replay', now(), "
+            "(now() at time zone 'Europe/Madrid')::date, $2::jsonb || jsonb_build_object('at', now()), 0, $3, null, "
+            "now() + interval '365 days') on conflict (id) do update set data = excluded.data, at = excluded.at",
+            f"gate_voice_proof:{build}", json.dumps(outcome), os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:12]))
 
 
 #: Sasha 383 · the kinds sasha_measures' CHECK (sasha_measures_kind_check, in the database) accepts — every insert's kind is one of them
@@ -421,10 +427,11 @@ async def last_voice_proof() -> Optional[datetime]:
     return await store.last_voice_proof() if hasattr(store, "last_voice_proof") else None
 
 
-async def mark_voice_proof() -> None:
+async def mark_voice_proof(outcome: dict) -> None:
+    """Sasha 433 · the proof's OUTCOME on this build's pass record: {"booked": True, "act_id"} or {"booked": False, "why"}."""
     b, store = build(), _replays()
     if b and hasattr(store, "mark_voice_proof"):
-        await store.mark_voice_proof(b)
+        await store.mark_voice_proof(b, {"booked": bool(outcome.get("booked")), **{k: v for k, v in outcome.items() if k != "booked"}})
 
 
 async def _record(key: str, msg: Any, kw: Optional[dict] = None) -> None:

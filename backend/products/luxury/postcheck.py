@@ -7,7 +7,8 @@ What is checked, in English and Spanish (she follows the person):
     date's day or year);
   · a % : a gap_percent of an observed item; one held ONLY by destination medians, said beside a hotel's name, is a hotel % borrowed
     from a median (§5);
-  · a MONTH or WEEKDAY: one of an observed item's dates or window labels (no unmeasured or interpolated date);
+  · a MONTH or WEEKDAY: one of an observed item's dates, or a month inside one of its windows' PARTS (Sasha 433 · Q88a: a window is its
+    parts, runs of consecutive measured months — never the span across them; the deprecated window label/from/to are never read);
   · every % is said WITH its measured date (§5): a month of its measured_at, or its age in days;
   · §5's refusals that words can show: "guaranteed" / "best price" / "lowest price", a supplier's name, commission or package rates,
     predictions, availability (Phase 1 has no live read).
@@ -113,13 +114,27 @@ def _dates_of(i: Mapping[str, Any]) -> List[date]:
     out: List[Any] = []
     at = i.get("measured_at") or {}
     out += [at.get("high"), at.get("low")]
-    w = i.get("windows") or {}
-    for side in ("high", "low"):
-        out += [(w.get(side) or {}).get("from"), (w.get(side) or {}).get("to")]
+    for part in _parts(i):
+        out += [part.get("from"), part.get("to")]
     st = i.get("stay") or {}
     out += [st.get("high_check_in"), st.get("low_check_in")]
     out += list((i.get("closure") or {}).get("dates_checked") or [])
     return [d for d in (_date(x) for x in out) if d]
+
+
+def _parts(i: Mapping[str, Any]) -> List[Mapping[str, Any]]:
+    """Sasha 433 · Q88a — both windows' parts (AgAPI 1.125.0): the seasons as measured."""
+    w = i.get("windows") or {}
+    return [p for side in ("high", "low") for p in ((w.get(side) or {}).get("parts") or []) if isinstance(p, Mapping)]
+
+
+def _part_months(part: Mapping[str, Any]) -> Set[int]:
+    """Every month a part covers: its label names its first and last month ("July", "July–August", "November–January")."""
+    named = [MONTHS[w] for w in re.findall(r"[A-Za-z]+", str(part.get("label") or "")) if w in MONTHS]
+    if not named:
+        return set()
+    first, last = named[0], named[-1]
+    return {((first - 1 + k) % 12) + 1 for k in range(((last - first) % 12) + 1)}
 
 
 def support(outputs: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -137,9 +152,8 @@ def support(outputs: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
             nums |= {d.day, d.year}
             months.add(d.month)
             weekdays.add(d.weekday())
-        for side in ("high", "low"):
-            label = str(((i.get("windows") or {}).get(side) or {}).get("label") or "")
-            months |= {MONTHS[w] for w in re.findall(r"[A-Za-z]+", label) if w in MONTHS}
+        for part in _parts(i):
+            months |= _part_months(part)
         st = i.get("stay") or {}
         for k in ("nights", "adults", "children", "rooms"):
             if isinstance(st.get(k), int):
@@ -166,8 +180,7 @@ def support(outputs: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
     #: every NAME the reader gave this turn (hotels, destinations, rooms, window labels): words, not figures ("Four Seasons")
     names = hotels | {str(i.get("destination_name")) for i in R.items(outs) if i.get("destination_name")} | \
         {str((i.get("stay") or {}).get("room_name")) for i in R.items(outs) if (i.get("stay") or {}).get("room_name")} | \
-        {str(((i.get("windows") or {}).get(sd) or {}).get("label")) for i in R.items(outs) for sd in ("high", "low")
-         if ((i.get("windows") or {}).get(sd) or {}).get("label")}
+        {str(part.get("label")) for i in R.items(outs) for part in _parts(i) if part.get("label")}
     return {"nums": nums, "months": months, "weekdays": weekdays, "pct": pct, "hotels": hotels, "names": names}
 
 

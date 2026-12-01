@@ -60,6 +60,17 @@ async def main() -> int:
         await MH.alert("the deploy gate's preflight")
         print(f"GATE FAIL · {why}")
         return 1
+    # Sasha 433 · SECOND: every AgAPI host Sasha routes to (agapi_route.ENDPOINTS) must serve the version the package sends — proved by
+    # each host's own answer, never assumed. Found 1 Dec: the sandbox served ≤1.2, Sasha sent 1.3, and every test booking failed while
+    # the gate passed. A host that does not answer has proved nothing, and is refused the same way.
+    from agapi import agapi_route as _ARv
+    served = await _ARv.serves_contract()
+    for target, r in served.items():
+        print(f"gate: AgAPI {target} serves AgAPI-Version {r['sent']}? "
+              f"{ {True: 'yes', False: 'NO', None: 'unknown'}[r['serves']] } ({r['why']}{', it serves ' + ', '.join(r['supported']) if r['supported'] else ''})")
+    if not all(r["serves"] is True for r in served.values()):
+        print("GATE FAIL · an AgAPI host Sasha routes to does not serve the version the contract package sends (Sasha 433)")
+        return 1
     from scripts import places_fake   # Sasha 213 · NO live Google Places from a suite (it costs money) — the founder's say-so only
     places_fake.install()
     # Sasha 247 · the gate's test bookings never go in the LIVE outcomes ledger (found by CR: after the switch, the restart's gate
@@ -124,17 +135,26 @@ async def main() -> int:
         # Sasha 431 · on every deploy, but never inside AgAPI's R10 gap to the same venue (the gates share one sandbox account)
         from scripts import voice_proof
         from agapi.booking_rules import booking_rules as _BR
-        last = await _MGl.last_voice_proof()
+        try:   # Sasha 433 · after the verdict: a record that can't be read never fails a passed deploy — it is said
+            last = await _MGl.last_voice_proof()
+        except Exception as e:
+            last = None
+            print(f"voice proof: its last booking was not read ({type(e).__name__}) — run as if none")
         gap = _BR.MIN_MINUTES_BETWEEN_CALLS_SAME_VENUE
         if last is not None and (_CLK.real_now(last.tzinfo) - last).total_seconds() < gap * 60:
-            print(f"voice proof: skipped — the last one was {int((_CLK.real_now(last.tzinfo) - last).total_seconds() // 60)} min ago, "
+            print(f"voice proof: skipped — the last BOOKING was {int((_CLK.real_now(last.tzinfo) - last).total_seconds() // 60)} min ago, "
                   f"inside AgAPI's R10 ({gap} min to the same venue)")
         else:
             try:
-                await voice_proof.run(real_call, real_engine)
-                await _MGl.mark_voice_proof()
+                outcome = await voice_proof.run(real_call, real_engine)
             except Exception as e:
-                print(f"voice proof: ⚠ {type(e).__name__}")
+                outcome = {"booked": False, "why": f"{type(e).__name__}: {e}"[:300]}
+            # Sasha 433 · what is recorded is what happened: a proof that booked nothing is a FAILURE, never a "last run"
+            print(f"voice proof: {'✅ BOOKED · act ' + str(outcome.get('act_id')) if outcome.get('booked') else '⛔ FAILED · ' + str(outcome.get('why'))}")
+            try:
+                await _MGl.mark_voice_proof(outcome)
+            except Exception as e:
+                print(f"voice proof: ⚠ its outcome was NOT recorded ({type(e).__name__}) — the next deploy runs it again")
     if not bad:   # Sasha 327 · after the verdict, never part of it: pay in one tap on Stripe TEST (its own test cards)
         from scripts import pay_proof
         try:

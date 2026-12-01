@@ -15,11 +15,18 @@ FAMILY = "offseason"
 TIMEOUT_S = 10.0
 #: Phase 1 (Sasha 419): no live "check my dates" — the stay level (one stay, check_in + nights) is not offered to Julia yet
 PHASE1_LEVELS = ("destination", "hotel")
-_STAY_ONLY = ("check_in", "nights")
+#: Sasha 433 · a key or id the reader does not hold is REFUSED by name (DESIGN §3.1, AgAPI 1.125.0) — a fact about the place, never "unread"
+REFUSED_RULES = ("unknown_key", "not_in_destination")
 
 
 def _hints() -> Dict[str, Any]:
     return typing.get_type_hints(KC.OffseasonDeltasIn)
+
+
+def level_reads(level: str) -> Dict[str, List[str]]:
+    """Sasha 433 · what a level reads — AgAPI's own table, published in the package (RULES[...].level_reads, generated from the reader's
+    LEVEL_READS), never copied here. A field a level does not read is refused by AgAPI (not_at_level), so it is never sent."""
+    return KC.RULES[KC.OP.OFFSEASON_DELTAS]["level_reads"][level]
 
 
 #: Sasha 432 · the place as the person named it — resolved by THIS code against AgAPI's complete list (resolve()), never by the model
@@ -33,20 +40,21 @@ def tool_input_schema() -> Dict[str, Any]:
     h = _hints()
     levels = [lv for lv in typing.get_args(h["level"]) if lv in PHASE1_LEVELS]
     props: Dict[str, Any] = {"level": {"type": "string", "enum": levels}, NAMED: {"type": "string"}}
-    for name in h:
-        if name != "level" and name not in _STAY_ONLY:
-            props[name] = {"type": "string"}
+    for lv in levels:   # Sasha 433 · the fields Phase 1's levels read, from AgAPI's published table
+        for name in (*level_reads(lv)["required"], *level_reads(lv)["optional"]):
+            if name in h:
+                props[name] = {"type": "string"}
     return {"type": "object", "properties": props, "required": ["level"]}
 
 
 def request_body(args: Mapping[str, Any]) -> Dict[str, Any]:
-    """The model's tool input → the request AgAPI reads: only the published fields Phase 1 offers, strings only."""
-    schema = tool_input_schema()["properties"]
+    """The model's tool input → the request AgAPI reads: only the fields ITS LEVEL reads (AgAPI's published level_reads), strings only."""
     level = args.get("level")
-    body: Dict[str, Any] = {"level": level if level in schema["level"]["enum"] else PHASE1_LEVELS[0]}
-    for k in schema:
+    body: Dict[str, Any] = {"level": level if level in PHASE1_LEVELS else PHASE1_LEVELS[0]}
+    reads = level_reads(body["level"])
+    for k in (*reads["required"], *reads["optional"]):
         v = args.get(k)
-        if k not in ("level", NAMED) and isinstance(v, str) and v.strip():
+        if isinstance(v, str) and v.strip():
             body[k] = v.strip()
     return body
 
@@ -59,9 +67,16 @@ async def deltas(args: Mapping[str, Any]) -> Dict[str, Any]:
         return {"ok": False, "why": "not_configured"}
     env = await AR.post(url, key, KC.OP.OFFSEASON_DELTAS, request_body(args), TIMEOUT_S)   # Sasha 427 · the package builds the request
     res = env.get("result") if isinstance(env, dict) and env.get("ok") else None
+    err = ((env or {}).get("error") or {}) if isinstance(env, dict) else {}
+    det = err.get("details") if isinstance(err.get("details"), Mapping) else {}
+    if err.get("code") == KC.ERR.INVALID_INPUT and det.get("rule") in REFUSED_RULES:
+        # Sasha 433 · AgAPI does not hold this key or hotel: the site's 404, said — never "unread", never "not measured"
+        field = str(det.get("path") or "").lstrip("/")
+        return {"ok": True, "result": {"not_held": {"field": field, "value": request_body(args).get(field), "rule": det["rule"]}}}
     if not isinstance(res, dict) or not isinstance(res.get("items"), list):
-        return {"ok": False, "why": str(((env or {}).get("error") or {}).get("code") or "unreadable")}
+        return {"ok": False, "why": str(err.get("code") or "unreadable")}
     return {"ok": True, "result": res}
+
 
 
 def _plain(name: Any) -> str:
@@ -111,4 +126,4 @@ def items(outputs: List[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
     return [i for o in outputs for i in (o.get("items") or []) if isinstance(i, Mapping)]
 
 
-__all__ = ["FAMILY", "PHASE1_LEVELS", "NAMED", "tool_input_schema", "request_body", "deltas", "read", "has_observation", "items"]
+__all__ = ["FAMILY", "PHASE1_LEVELS", "NAMED", "REFUSED_RULES", "level_reads", "tool_input_schema", "request_body", "deltas", "read", "has_observation", "items"]

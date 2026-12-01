@@ -89,12 +89,25 @@ class R8ThePostCheck(unittest.TestCase):
 
 
 def scripted(steps, seen):
+    """The model, scripted. Sasha 435 · every step carries its stop_reason, as the API's response does: a step given as a list of blocks
+    stops as the API stops it (tool_use when it holds a tool_use block, else end_turn); a step given as Stop(...) says its own (a cut,
+    a refusal) — never a response without one."""
     steps = list(steps)
 
     async def create(**kw):
         seen.append(copy.deepcopy(kw["messages"]))
-        return types.SimpleNamespace(content=steps.pop(0))
+        step = steps.pop(0)
+        if isinstance(step, Stop):
+            return types.SimpleNamespace(content=step.content, stop_reason=step.stop_reason)
+        stop = "tool_use" if any(getattr(b, "type", None) == "tool_use" for b in step) else "end_turn"
+        return types.SimpleNamespace(content=step, stop_reason=stop)
     return types.SimpleNamespace(messages=types.SimpleNamespace(create=create))
+
+
+class Stop(typing.NamedTuple):
+    """Sasha 435 · a scripted response with its own stop_reason (max_tokens, refusal, …)."""
+    content: list
+    stop_reason: str
 
 
 def B(**kw):

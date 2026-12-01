@@ -22,11 +22,17 @@ def _hints() -> Dict[str, Any]:
     return typing.get_type_hints(KC.OffseasonDeltasIn)
 
 
+#: Sasha 432 · the place as the person named it — resolved by THIS code against AgAPI's complete list (resolve()), never by the model
+#: reading a list. Not a field of AgAPI's request: request_body() never sends it.
+NAMED = "destination"
+
+
 def tool_input_schema() -> Dict[str, Any]:
-    """The tool's input, FROM the published request type: its levels (Phase 1's) and its fields (the stay-only ones held back)."""
+    """The tool's input, FROM the published request type: its levels (Phase 1's) and its fields (the stay-only ones held back),
+    plus the place as the person named it (NAMED, Sasha 432)."""
     h = _hints()
     levels = [lv for lv in typing.get_args(h["level"]) if lv in PHASE1_LEVELS]
-    props: Dict[str, Any] = {"level": {"type": "string", "enum": levels}}
+    props: Dict[str, Any] = {"level": {"type": "string", "enum": levels}, NAMED: {"type": "string"}}
     for name in h:
         if name != "level" and name not in _STAY_ONLY:
             props[name] = {"type": "string"}
@@ -40,7 +46,7 @@ def request_body(args: Mapping[str, Any]) -> Dict[str, Any]:
     body: Dict[str, Any] = {"level": level if level in schema["level"]["enum"] else PHASE1_LEVELS[0]}
     for k in schema:
         v = args.get(k)
-        if k != "level" and isinstance(v, str) and v.strip():
+        if k not in ("level", NAMED) and isinstance(v, str) and v.strip():
             body[k] = v.strip()
     return body
 
@@ -56,6 +62,36 @@ async def deltas(args: Mapping[str, Any]) -> Dict[str, Any]:
     if not isinstance(res, dict) or not isinstance(res.get("items"), list):
         return {"ok": False, "why": str(((env or {}).get("error") or {}).get("code") or "unreadable")}
     return {"ok": True, "result": res}
+
+
+def _plain(name: Any) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().casefold()
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in t).split())
+
+
+async def read(args: Mapping[str, Any]) -> Dict[str, Any]:
+    """Sasha 432 · WHAT JULIA'S TOOL READS — whole, from AgAPI, never a partial list (US 2314 J3: the list was cut at 60,000 characters
+    — 30 of 88 destinations — and she denied #40 Ras Al Khaimah and #44 Mauritius, both measured).
+      · a place NAMED: this code reads AgAPI's complete destination list, finds the place by its name (or key), and reads THAT
+        destination (or its hotels) from AgAPI by its key. What she gets is AgAPI's answer for that place, nothing else;
+      · a name AgAPI's complete list does not hold: {"not_a_destination": the name, "destinations": every name AgAPI lists, ranked}
+        — never "not measured": only an item whose kind is not_measured says that;
+      · no place: the ranked list, whole.
+    → {"ok": True, "result": ...} or {"ok": False, "why": a code} (unread)."""
+    named = args.get(NAMED)
+    if not (isinstance(named, str) and named.strip()):
+        return await deltas(args)
+    every = await deltas({"level": "destination"})
+    if not every["ok"]:
+        return every
+    want = _plain(named)
+    hit = next((i for i in every["result"]["items"] if isinstance(i, Mapping) and want in (_plain(i.get("destination_name")),
+                                                                                          _plain(i.get("destination_key")))), None)
+    if hit is None:
+        return {"ok": True, "result": {"not_a_destination": named.strip(),
+                                       "destinations": [i.get("destination_name") for i in every["result"]["items"] if isinstance(i, Mapping)]}}
+    return await deltas({**{k: v for k, v in args.items() if k != NAMED}, "destination_key": hit["destination_key"]})
 
 
 def has_observation(i: Mapping[str, Any]) -> bool:
@@ -75,4 +111,4 @@ def items(outputs: List[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
     return [i for o in outputs for i in (o.get("items") or []) if isinstance(i, Mapping)]
 
 
-__all__ = ["FAMILY", "PHASE1_LEVELS", "tool_input_schema", "request_body", "deltas", "has_observation", "items"]
+__all__ = ["FAMILY", "PHASE1_LEVELS", "NAMED", "tool_input_schema", "request_body", "deltas", "read", "has_observation", "items"]

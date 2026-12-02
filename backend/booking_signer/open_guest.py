@@ -10,6 +10,8 @@ booking item. Server to server only; no booking logic (nothing is held, priced o
     → 200 {"ok": true, "trip_ref": "trip:<T>", "person": "sasha:<account>", "opened": true|false}
          person is users.register's external_ref for that account: AgAPI's end_user is the one registered with it.
          opened false = this item already had its T (a retry, or the other door): the same T, never a second.
+    DOOR form (P164, Tyler's ruling (a)): the four are read from the ACCOUNT once (account_guest) and written onto the T like a
+    site guest's; 409 details_not_given {missing} when the account lacks any — nothing is opened, nothing guessed.
     refusals (nothing opened): 401 unsigned · 422 invalid_input · 404 no_such_person (door form) · 409 item_taken (the item is on
     another person's T) · 503 store_down (AgAPI then holds nothing — its own rule when Sasha does not answer)
 
@@ -23,7 +25,7 @@ booking item. Server to server only; no booking logic (nothing is held, priced o
     → 200 {"ok": true, "trip_ref", "given_name", "family_name", "email", "phone"} — trip_record.guest_of, THE one read, for any trip:
          the traveller as given for that trip, never the account's (AgAPI reads it at trip.hold, and again at the press to compare)
     refusals: 401 unsigned · 422 invalid_input · 404 unknown_trip · 409 details_not_given {missing: [field names]} (the trip holds no
-    complete guest — a door's trip until its door gives them) · 503 store_down
+    complete guest — never guessed) · 503 store_down
 
     cd backend && python -m unittest tests.test_s420_open_guest -v
 """
@@ -70,14 +72,19 @@ async def open_guest(body: Dict[str, Any]):
         m = PERSON.fullmatch(str(body.get("person") or ""))
         if not m:
             return _no(422, "invalid_input", "person is sasha:<account>")
+        account = m.group(1)
         try:
-            known = await run(lambda c: c.fetchval("select id from auth.users where id = $1", uuid.UUID(m.group(1))))
+            got = await account_guest(run, account)
         except Exception as e:
             log.error("[open_guest] the person wasn't read: %s", type(e).__name__)
             return _no(503, "store_down", "Sasha's trip record is not reachable — nothing was opened")
-        if not known:
+        if got is None:
             return _no(404, "no_such_person", "Sasha has no such person")
-        account, opened_by, travellers = m.group(1), "door", []
+        if "missing" in got:
+            log.warning("[open_guest] a door's person lacks: %s", ",".join(got["missing"]))   # field names only, never a value
+            return JSONResponse({"ok": False, "rule": "details_not_given", "message": "the account does not hold every detail; "
+                                 "nothing was opened", "missing": got["missing"]}, status_code=409)
+        opened_by, travellers = "door", [got["guest"]]
     else:                  # the SITE's form
         if set(body) != set(SITE) | {"item_ref"}:
             return _no(422, "invalid_input", "the site's form is {given_name, family_name, email, phone, item_ref}")
@@ -98,6 +105,28 @@ async def open_guest(body: Dict[str, Any]):
         return _no(503, "store_down", "Sasha's trip record is not reachable — nothing was opened")
     log.info("[open_guest] %s T for an item (%s)", "opened" if opened else "found", opened_by)   # never a name, address or number
     return {"ok": True, "trip_ref": TR.ref(tid), "person": f"sasha:{account}", "opened": opened}
+
+
+async def account_guest(run, account: str) -> Optional[Dict[str, Any]]:
+    """P164 (Tyler's ruling (a)) · a DOOR's person, read from the account ONCE, when the door opens the T: the account holder's
+    saved_passengers name, the auth.users email, the verified WhatsApp number (guest_channels: a row exists only once the number is
+    linked by its code). Written onto the T by open_for_item exactly as a site guest's are; never read again at booking time
+    (trip_record.guest_of reads the T). A read that fails RAISES (unknown is never "missing").
+    → None: no such person · {"missing": [field names]} · {"guest": {the four}}"""
+    from . import contacts as CT, guest_whatsapp as GW
+    row = await run(lambda c: c.fetchrow(
+        "select u.email, p.given_name, p.family_name from auth.users u left join lateral (select given_name, family_name "
+        "from saved_passengers where account_id = u.id and is_account_holder order by created_at limit 1) p on true "
+        "where u.id = $1", uuid.UUID(account)))
+    if row is None:
+        return None
+    if GW.STORE is None:
+        raise RuntimeError("the WhatsApp channel store is not set")
+    ch = await GW.STORE.channel_of_account(account)
+    got = {"given_name": str(row["given_name"] or "").strip(), "family_name": str(row["family_name"] or "").strip(),
+           "email": str(row["email"] or "").strip(), "phone": CT.e164((ch or {}).get("number_e164")) or ""}
+    missing = [k for k in SITE if not got[k]]
+    return {"missing": missing} if missing else {"guest": got}
 
 
 TRIP_REF = re.compile(r"trip:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
@@ -156,4 +185,4 @@ async def open_guest_route(request: Request):
     return await open_guest(body)
 
 
-__all__ = ["router", "open_guest", "open_guest_route", "guest", "guest_route"]
+__all__ = ["router", "account_guest", "open_guest", "open_guest_route", "guest", "guest_route"]

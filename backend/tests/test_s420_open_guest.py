@@ -16,7 +16,7 @@ import unittest
 import uuid
 from unittest import mock
 
-from booking_signer import open_guest as OG, ops, sign_up as SU, test_identity as TI, trip_record as TR
+from booking_signer import guest_whatsapp as GW, open_guest as OG, ops, sign_up as SU, test_identity as TI, trip_record as TR
 
 ITEM = "lst_01JZ0000000000000000000000"
 ITEM2 = "lst_01JZ0000000000000000000001"
@@ -57,6 +57,12 @@ class _Conn:
         raise AssertionError(sql)
 
     async def fetchrow(self, sql, *a):
+        if "from auth.users u left join lateral" in sql:   # P164 · a door's person: email + the account holder's saved name
+            email = next((e for e, i in self.db["users"].items() if i == str(a[0])), None)
+            if email is None:
+                return None
+            h = self.db["holders"].get(str(a[0])) or {}
+            return {"email": email, "given_name": h.get("given_name"), "family_name": h.get("family_name")}
         if sql.startswith("select travelers from trips where id = $1"):   # P154 · the guest read — a read, nothing else
             self.db["reads"] += 1
             return next(({"travelers": t["travelers"]} for t in self.db["trips"] if t["id"] == a[0]), None)
@@ -70,7 +76,8 @@ class _Conn:
 
 class OpenGuest(unittest.TestCase):
     def setUp(self):
-        self.db = {"users": {}, "trips": [], "locks": [], "tx": 0, "reads": 0}
+        self.db = {"users": {}, "trips": [], "locks": [], "tx": 0, "reads": 0, "holders": {}}
+        self.wa = GW.MemoryGuestStore()
         self.admin = []
 
         async def run(fn):
@@ -83,9 +90,19 @@ class OpenGuest(unittest.TestCase):
                 return 422, {"msg": "A user with this email address has already been registered"}
             self.db["users"][e] = str(uuid.uuid4())
             return 201, {"id": self.db["users"][e]}
-        for p in (mock.patch.object(OG, "STORE_RUN", run), mock.patch.object(SU, "STORE_RUN", run), mock.patch.object(ops, "ADMIN", admin)):
+        for p in (mock.patch.object(GW, "STORE", self.wa), mock.patch.object(OG, "STORE_RUN", run), mock.patch.object(SU, "STORE_RUN", run), mock.patch.object(ops, "ADMIN", admin)):
             p.start()
             self.addCleanup(p.stop)
+
+    def door_person(self, name=True, number=True):
+        """A Sasha user as a door holds them: an account, its holder row, its verified WhatsApp link (each optional)."""
+        acct = str(uuid.uuid4())
+        self.db["users"][DOOR] = acct
+        if name:
+            self.db["holders"][acct] = {"given_name": "Test", "family_name": "Door"}
+        if number:
+            self.wa.channels["k"] = {"account_id": acct, "number_e164": TI.number(43)}
+        return acct
 
     def call(self, body):
         r = asyncio.run(OG.open_guest(body))
@@ -115,14 +132,30 @@ class OpenGuest(unittest.TestCase):
         _, r = self.call({**SITE, "email": GUEST.upper()})
         self.assertEqual(r["person"], f"sasha:{existing}")   # Q14: one person, one record — never a second account
 
-    def test_the_door_form_uses_the_person_the_door_holds(self):
-        acct = str(uuid.uuid4())
-        self.db["users"][DOOR] = acct
+    def test_the_door_form_writes_the_accounts_details_once_onto_T(self):
+        acct = self.door_person()
         s, r = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})
         self.assertEqual((s, r["person"], r["opened"]), (200, f"sasha:{acct}", True))
         self.assertEqual(self.db["trips"][0]["destinations"]["opened_by"], "door")
-        self.assertEqual(self.db["trips"][0]["travelers"], [])
+        self.assertEqual(self.db["trips"][0]["travelers"],   # P164 (a): the same field a site guest's go on
+                         [{"given_name": "Test", "family_name": "Door", "email": DOOR, "phone": TI.number(43)}])
         self.assertEqual(self.admin, [])   # no person is opened by the door's form
+
+    def test_a_door_person_missing_a_detail_is_refused_and_nothing_opened(self):
+        for kw, missing in (({"name": False}, ["given_name", "family_name"]), ({"number": False}, ["phone"]),
+                            ({"name": False, "number": False}, ["given_name", "family_name", "phone"])):
+            self.db["holders"].clear(); self.wa.channels.clear()
+            acct = self.door_person(**kw)
+            s, r = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})
+            self.assertEqual((s, r["rule"], r["missing"]), (409, "details_not_given", missing), kw)
+        self.assertEqual(self.db["trips"], [])
+
+    def test_a_door_whose_channel_store_is_unknown_opens_nothing(self):
+        acct = self.door_person()
+        with mock.patch.object(GW, "STORE", None):
+            s, r = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})
+        self.assertEqual((s, r["rule"]), (503, "store_down"))   # unknown is never "missing"
+        self.assertEqual(self.db["trips"], [])
 
     def test_the_door_form_for_nobody_opens_nothing(self):
         s, r = self.call({"person": f"sasha:{uuid.uuid4()}", "item_ref": ITEM})
@@ -131,8 +164,7 @@ class OpenGuest(unittest.TestCase):
 
     def test_an_item_on_someone_elses_T_is_refused(self):
         self.call(dict(SITE))
-        other = str(uuid.uuid4())
-        self.db["users"][OTHER] = other
+        other = self.door_person()   # a complete door person, so the item is what refuses
         s, r = self.call({"person": f"sasha:{other}", "item_ref": ITEM})
         self.assertEqual((s, r["rule"]), (409, "item_taken"))
         self.assertEqual(len(self.db["trips"]), 1)
@@ -177,11 +209,18 @@ class TheGuestRead(OpenGuest):
         s, r = self.read({"trip_ref": f"trip:{uuid.uuid4()}"})
         self.assertEqual((s, r["rule"]), (404, "unknown_trip"))
 
-    def test_a_trip_without_a_complete_guest_says_which_fields_never_guesses(self):
-        acct = str(uuid.uuid4())
-        self.db["users"][DOOR] = acct
-        _, opened = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})   # a door's trip: its door gives the guest (W-5)
+    def test_a_door_trip_is_read_by_the_same_one_rule(self):
+        acct = self.door_person()
+        _, opened = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})
+        self.db["holders"].clear(); self.wa.channels.clear()   # the account is never read at booking time: T holds them
         s, r = self.read({"trip_ref": opened["trip_ref"]})
+        self.assertEqual((s, r), (200, {"ok": True, "trip_ref": opened["trip_ref"], "given_name": "Test", "family_name": "Door",
+                                        "email": DOOR, "phone": TI.number(43)}))
+
+    def test_a_trip_without_a_complete_guest_says_which_fields_never_guesses(self):
+        tid = uuid.uuid4()
+        self.db["trips"].append({"id": tid, "owner_id": uuid.uuid4(), "title": "Your stay", "destinations": {}, "travelers": []})
+        s, r = self.read({"trip_ref": f"trip:{tid}"})
         self.assertEqual((s, r["rule"], r["missing"]), (409, "details_not_given", list(TR.GUEST_FIELDS)))
         self.assertNotIn("given_name", r)
 

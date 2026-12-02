@@ -1,10 +1,10 @@
 {
  "source": "agapi packages/kanoe-contract/ (+ spec/ext/vectors for the vectors)",
- "agapi_commit": "0dfefb2396194ab37a09ae372501eeba89c04625",
+ "agapi_commit": "ef0491ce7c08ec9448a571dfa26783cd78f2aa3e",
  "files": {
-  "__init__.py": "b10844f71753c9344e44b917bcde5bfe2a32bf8dba81aa4d28c2755e46c01e7e",
+  "__init__.py": "18efce7ba4237dc765dda1afb4bcf650c68b40282f939efa6d24a32c0e217d4f",
   "ratchet.py": "2d5e6a50a1df2856620216b45e7a45a2b999e8fae3272bf989c9e7598d8a958a",
-  "AGAPI_MANIFEST.json": "21ed39b7c33c66110c456578f6a5bd064ffe229596fd53541ab172ea57498f50"
+  "AGAPI_MANIFEST.json": "94524f6e35e902caae7321fc8a9e63a6daaa91b53d438118d35f9918d8b1aedc"
  },
  "vectors": {
   "vectors/whatsapp_card.json": "6569088b594ab549c009a88a70e95dbe8a328ea9d197d3e66042296a6373116b"

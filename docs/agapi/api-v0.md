@@ -860,13 +860,20 @@ A general trip request — 'cheapest five-star vacation in Asia in December', 'b
  "properties": {
   "origin": {
    "type": "string",
-   "pattern": "^[A-Za-z]{3}$",
-   "description": "ONLY if they said where they'd fly from: that airport's or city's IATA code (Madrid → MAD). Omit otherwise."
+   "minLength": 2,
+   "maxLength": 80,
+   "description": "ONLY if they said where they'd fly from: EXACTLY their words ('Madrid', 'Tokyo', 'MAD') — never converted. Omit otherwise."
+  },
+  "destination": {
+   "type": "string",
+   "minLength": 2,
+   "maxLength": 120,
+   "description": "ONLY a NAMED place they want ('Bali', 'Dubai'), exactly as said. Not with region."
   },
   "region": {
    "type": "string",
    "maxLength": 60,
-   "description": "their words for where: 'Asia', 'South America', 'anywhere'. Omit if none."
+   "description": "an OPEN question's area in their words: 'Asia', 'South America', 'anywhere'. Not with destination. Omit if none."
   },
   "when": {
    "type": "string",

@@ -1,12 +1,12 @@
 """T-1 · THE TRIP PLANNER'S DOOR (agapi/trip_planner.py; docs/TRIP-PLANNER-BUILD-PLAN.md, EU row 2365; contract 1.133.0, AgAPI PR #216).
 
-Tyler's four prompts, "from Tokyo" and "next week", each entered as the model calls plan_trip for them, through the REAL dispatcher
+Tyler's four prompts, "from Tokyo" (sent as said), an origin TAAP can't resolve, a named destination and "next week", each entered as the model calls plan_trip for them, through the REAL dispatcher
 (agapi.v0.call), the REAL transport (agapi_route.post) and the REAL vendored builder (kanoe_contract.build_request). Only httpx is
 stubbed: what reaches the wire is recorded, and AgAPI's answer is given in the contract's own shape. trips.best is published but not
 built (T-2(b)–T-4): the builder refuses it today, so these tests mark it built — and one test proves that today nothing is sent.
 
 What is proven: the wire carries ONLY the person's words (when / region / goal; origin only if given — never stars or cabin, never a
-date Sasha worked out); a missing origin is asked ONCE through the one pending record; AgAPI's `resolved` is read back; itineraries are
+date Sasha worked out, never a code she converted); a missing origin, or one TAAP can't resolve, is asked ONCE through the one pending record; AgAPI's `resolved` is read back; itineraries are
 said with their measured_at and AgAPI's own amounts (the total only AgAPI's); AgAPI's typed refusals are said as given. And the ratchet:
 no region, destination or airport list in the planner.
 
@@ -32,8 +32,8 @@ ACCT = "00000000-0000-4000-8000-000000000071"
 EU = "usr_t1"
 
 # ── AgAPI's answers, in the contract's own shape (trips_best_out) ─────────────────────────────────────────────────────────────────────
-RESOLVED = {"origin": "MAD", "region": "Asia", "destinations": 8, "check_in": "2026-12-13", "check_out": "2026-12-16", "nights": 3,
-            "party": {"adults": 2}, "goal": "cheapest"}
+RESOLVED = {"origin": "Madrid", "region": "Asia", "candidates": 8, "check_in": "2026-12-13", "check_out": "2026-12-16", "nights": 3,
+            "party": {"adults": 2}, "goal": "cheapest", "max_reads": 18}
 HOTEL = {"state": "measured", "amount_minor": 184250, "currency": "EUR", "measured_at": "2026-12-02T10:14:00Z", "refundable": "yes",
          "observation_id": "rob_h1", "bookable": True, "hotel_id": "h1", "hotel_name": "Testhotel Phuket"}
 FLIGHT = {"state": "measured", "amount_minor": 391780, "currency": "EUR", "measured_at": "2026-12-02T10:20:00Z", "refundable": "unknown",
@@ -44,7 +44,7 @@ READY = {"act_id": "act_t1", "status": "ready", "resolved": RESOLVED, "say": "He
      "total": {"amount_minor": 576030, "currency": "EUR", "label": "booked as two separate bookings"}},
     {"destination_key": "seed:bali", "name": "Bali", "hotel": {**HOTEL, "amount_minor": 151000, "hotel_name": "Testhotel Bali",
                                                                "refundable": "unknown", "observation_id": "rob_h2"},
-     "flight": {"state": "not_measured_yet"}, "total": None}]}
+     "flight": {"state": "could_not_check", "why": "the seat was busy"}, "total": None}]}
 CHECKING = {"act_id": "act_t1", "status": "checking", "resolved": RESOLVED, "say": "I'm checking live now; back in about 10 minutes."}
 
 
@@ -130,39 +130,39 @@ class TylersFourPrompts(Base):
         self.assertEqual(first["ask"], TP.ASK["origin"])
         self.assertEqual(_Net.sent, [], "nothing is sent without an origin — never guessed")
         self.assertEqual(self.rec[ACCT]["pending"]["for"], "plan_trip:origin", "the one pending record holds THIS question")
-        return self.turn("Madrid", {**args, "origin": "MAD"}, ok(CHECKING))
+        return self.turn("Madrid", {**args, "origin": "Madrid"}, ok(CHECKING))
 
     def test_cheapest_five_star_vacation_in_asia_in_december(self):
         out = self.asks_origin_then_sends("cheapest five-star vacation in Asia in December",
                                           {"region": "Asia", "when": "December", "goal": "cheapest"})
-        self.assertEqual(self.wire(), {"end_user": EU, "origin": "MAD", "region": "Asia", "when": "December", "goal": "cheapest"})
+        self.assertEqual(self.wire(), {"end_user": EU, "origin": "Madrid", "region": "Asia", "when": "December", "goal": "cheapest"})
         self.assertEqual(out["status"], "checking")
-        self.assertIn("From MAD, in Asia (8 destinations we measure): Sun 13 Dec to Wed 16 Dec, 3 nights, 2 adults, the cheapest.", out["say"])
+        self.assertIn("From Madrid, in Asia (8 places to check): Sun 13 Dec to Wed 16 Dec, 3 nights, 2 adults, the cheapest.", out["say"])
         self.assertIn("back in about 10 minutes", out["say"], "AgAPI's own words after the read-back")
 
     def test_best_hotel_and_flight_anywhere_right_now(self):
         self.asks_origin_then_sends("best hotel + flight combination anywhere right now",
                                     {"region": "anywhere", "when": "right now", "goal": "best_value"})
-        self.assertEqual(self.wire(), {"end_user": EU, "origin": "MAD", "region": "anywhere", "when": "right now", "goal": "best_value"})
+        self.assertEqual(self.wire(), {"end_user": EU, "origin": "Madrid", "region": "anywhere", "when": "right now", "goal": "best_value"})
 
     def test_biggest_discount_anywhere_asks_when_once_too(self):
         words, args = "biggest hotel and/or flight discount anywhere", {"region": "anywhere", "goal": "biggest_discount"}
         self.assertEqual(self.turn(words, args)["ask"], TP.ASK["origin"])
-        second = self.turn("Madrid", {**args, "origin": "MAD"})   # no month said: AgAPI needs `when` — asked once, never assumed
+        second = self.turn("Madrid", {**args, "origin": "Madrid"})   # no month said: AgAPI needs `when` — asked once, never assumed
         self.assertEqual((second["status"], second["ask"]), ("ask", TP.ASK["when"]))
         self.assertEqual(_Net.sent, [])
-        self.turn("now", {**args, "origin": "MAD", "when": "now"}, ok(CHECKING))
-        self.assertEqual(self.wire(), {"end_user": EU, "origin": "MAD", "region": "anywhere", "when": "now", "goal": "biggest_discount"})
+        self.turn("now", {**args, "origin": "Madrid", "when": "now"}, ok(CHECKING))
+        self.assertEqual(self.wire(), {"end_user": EU, "origin": "Madrid", "region": "anywhere", "when": "now", "goal": "biggest_discount"})
 
     def test_cheapest_vacation_in_south_america_now_is_agapis_not_measured(self):
-        refusal = (404, {"ok": False, "error": {"code": "not_found", "message": "We don't measure South America yet.",
+        refusal = (404, {"ok": False, "error": {"code": "not_found", "message": "We don't measure South America yet — name a place there and I'll check it live.",
                                                 "details": {"rule": "region_not_measured", "path": "/region", "region": "South America",
                                                             "measured_regions": ["Asia", "Europe"]}}})
         self.assertEqual(self.turn("cheapest vacation in South America now",
                                    {"region": "South America", "when": "now", "goal": "cheapest"})["status"], "ask")
-        out = self.turn("Madrid", {"region": "South America", "when": "now", "goal": "cheapest", "origin": "MAD"}, refusal)
+        out = self.turn("Madrid", {"region": "South America", "when": "now", "goal": "cheapest", "origin": "Madrid"}, refusal)
         self.assertEqual(self.wire()["region"], "South America", "the region is their words; AgAPI decides it")
-        self.assertEqual((out["status"], out["rule"], out["say"]), ("refused", "region_not_measured", "We don't measure South America yet."))
+        self.assertEqual((out["status"], out["rule"], out["say"]), ("refused", "region_not_measured", "We don't measure South America yet — name a place there and I'll check it live."))
         self.assertEqual(out["measured_regions"], ["Asia", "Europe"], "the regions AgAPI measures — from AgAPI, never Sasha's list")
 
 
@@ -183,27 +183,61 @@ class AskedOnce(Base):
 
 
 class FromTokyo(Base):
-    def test_from_tokyo_is_agapis_typed_refusal_naming_the_supported_origins(self):
-        refusal = (400, {"ok": False, "error": {"code": "invalid_input", "message": "We plan trips only from MAD — not from TYO.",
-                                                "details": {"rule": "unsupported_origin", "path": "/origin", "origin": "TYO",
-                                                            "supported": ["MAD"], "waiting_for_check": []}}})
+    def test_from_tokyo_goes_as_said_with_no_allowlist(self):
         out = self.turn("cheapest five-star vacation in Asia in December, from Tokyo",
-                        {"origin": "TYO", "region": "Asia", "when": "December", "goal": "cheapest"}, refusal)
-        self.assertEqual(self.wire()["origin"], "TYO", "a stated origin goes to AgAPI as said — Sasha holds no airport list")
-        self.assertEqual((out["status"], out["rule"]), ("refused", "unsupported_origin"))
-        self.assertEqual(out["say"], "We plan trips only from MAD — not from TYO.")
-        self.assertEqual(out["supported"], ["MAD"])
+                        {"origin": "Tokyo", "region": "Asia", "when": "December", "goal": "cheapest"},
+                        ok({**CHECKING, "resolved": {**RESOLVED, "origin": "Tokyo"}}))
+        self.assertEqual(self.wire()["origin"], "Tokyo", "their words, never converted to a code — TAAP decides at read time")
+        self.assertEqual(out["status"], "checking")
+        self.assertIn("From Tokyo, in Asia", out["say"])
+
+
+class NotFound(Base):
+    """AgAPI's RESULT refused: TAAP didn't resolve their words → asked again for that one thing, once; refused again → said, no guess."""
+
+    def refused(self, rule, said):
+        return ok({"act_id": "act_t1", "status": "refused", "resolved": RESOLVED, "say": "TAAP didn't find it.",
+                   "refusal": {"rule": rule, "said": said}})
+
+    def test_an_origin_taap_cannot_resolve_is_asked_again_once(self):
+        args = {"origin": "Mdrid Barajs", "region": "Asia", "when": "December", "goal": "cheapest"}
+        first = self.turn("cheapest in Asia in December from Mdrid Barajs", args, self.refused("origin_not_found", "Mdrid Barajs"))
+        self.assertEqual((first["status"], first["rule"]), ("ask", "origin_not_found"))
+        self.assertEqual(first["ask"], "I couldn't find “Mdrid Barajs” as a place to fly from. Which city or airport do you mean?")
+        self.assertEqual(self.rec[ACCT]["pending"]["for"], "plan_trip:origin_not_found", "the one pending record holds THIS question")
+        again = self.turn("Mdrid", {**args, "origin": "Mdrid"}, self.refused("origin_not_found", "Mdrid"))
+        self.assertEqual(again["status"], "not_planned")
+        self.assertNotIn("?", again["say"], "asked again once — never a third time, never a guess")
+        self.assertEqual([x["body"]["origin"] for x in _Net.sent], ["Mdrid Barajs", "Mdrid"])
+
+    def test_a_destination_taap_cannot_resolve_is_asked_again_once(self):
+        out = self.turn("cheapest trip to Atlantis from Madrid now", {"origin": "Madrid", "destination": "Atlantis", "when": "now",
+                                                                       "goal": "cheapest"}, self.refused("destination_not_found", "Atlantis"))
+        self.assertEqual(out["ask"], "I couldn't find “Atlantis” as a place to go. Which place do you mean?")
+
+
+class NamedPlace(Base):
+    def test_a_named_destination_is_sent_as_said_and_never_with_a_region(self):
+        resolved = {**RESOLVED, "destination": "Bali", "candidates": 1}
+        resolved.pop("region")
+        out = self.turn("cheapest trip to Bali from Madrid in December",
+                        {"origin": "Madrid", "destination": "Bali", "region": "Asia", "when": "December", "goal": "cheapest"},
+                        ok({**CHECKING, "resolved": resolved}))
+        body = self.wire()
+        self.assertEqual(body["destination"], "Bali")
+        self.assertNotIn("region", body, "destination OR region, never both")
+        self.assertIn("From Madrid, to Bali: Sun 13 Dec to Wed 16 Dec", out["say"])
 
 
 class NextWeek(Base):
     def test_next_week_goes_as_their_words_and_agapis_sunday_is_read_back(self):
-        resolved = {**RESOLVED, "region": "anywhere", "destinations": 100, "check_in": "2026-12-13", "check_out": "2026-12-16"}
-        out = self.turn("cheapest trip from Madrid next week", {"origin": "MAD", "when": "next week", "goal": "cheapest"},
+        resolved = {**RESOLVED, "origin": "Madrid", "region": "anywhere", "candidates": 6, "check_in": "2026-12-13", "check_out": "2026-12-16"}
+        out = self.turn("cheapest trip from Madrid next week", {"origin": "Madrid", "when": "next week", "goal": "cheapest"},
                         ok({**CHECKING, "resolved": resolved}))
         body = self.wire()
         self.assertEqual(body["when"], "next week", "never a date Sasha worked out (Q113 is AgAPI's)")
         self.assertNotIn("check_in", body)
-        self.assertIn("From MAD, anywhere (100 destinations we measure): Sun 13 Dec to Wed 16 Dec", out["say"])
+        self.assertIn("From Madrid, anywhere (6 places to check): Sun 13 Dec to Wed 16 Dec", out["say"])
 
 
 class TheWireIsTheirWords(Base):
@@ -233,7 +267,7 @@ class Itineraries(Base):
                               "Flight: MAD–HKT business, €3917.80 for the party, measured Wed 2 Dec — shown, not bookable yet. "
                               "Together €5760.30, booked as two separate bookings.")
         self.assertEqual(two, "2. Bali — Hotel: Testhotel Bali, €1510.00 for the stay (cancellation terms not read), measured Wed 2 Dec; "
-                              "Flight: not measured yet.")
+                              "Flight: couldn't be checked (the seat was busy).")
         self.assertNotIn("Together", two, "no total unless AgAPI gives one — never a sum made here")
         given = {a / 100 for a in (184250, 391780, 576030, 151000)}
         said = {float(m) for m in re.findall(r"€(\d+(?:\.\d+)?)", out["say"])}

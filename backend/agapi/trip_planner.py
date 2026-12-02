@@ -6,10 +6,13 @@ What Sasha holds, and what she never does:
   · the op's fields, required list and goal values come from the vendored contract (kanoe_contract.TripsBestIn / REQUIRED) — never typed
     here. Stars and cabin are NOT inputs: five-star and business come from the profile (the contract says so), so they are not extracted.
   · `when` is their words ("December", "now", "next week") — AgAPI turns them into the Sunday (Q113, config.PLANNER.min_lead_days).
-  · `region` is their words ("Asia", "South America", "anywhere") — AgAPI resolves it from the seed's region column (T-0).
-  · `origin` only when they said one (as its IATA code). Never guessed (Q112): missing → asked ONCE through the one pending-question
-    record (s2_memory.step_pending, as Sasha 437's retry); missing again → no second question. A stated origin AgAPI doesn't plan from is
-    AgAPI's typed refusal (invalid_input · unsupported_origin, details.supported), said as AgAPI gave it.
+  · `region` is their words for an OPEN question ("Asia", "South America", "anywhere") — AgAPI resolves it from the seed (T-0).
+  · `destination` is a NAMED place, exactly as they said it ("Bali", "Dubai") — searched live by TAAP. Destination OR region, never both.
+  · `origin` exactly as they said it — a city or a code ("Madrid", "Tokyo", "MAD"); Sasha never converts it (Tyler, US row 2369: no
+    allowlist — TAAP decides at read time). Never guessed (Q112): missing → asked ONCE through the one pending-question record
+    (s2_memory.step_pending, as Sasha 437's retry); missing again → no second question.
+  · AgAPI's result `refused` (rule origin_not_found / destination_not_found, with the words TAAP didn't resolve) → asked again ONCE,
+    through the same record; refused again → said, never a guess.
   · NO region, destination or airport list lives in Sasha (tests/test_t1_trip_planner.py's ratchet).
   · Every price said is AgAPI's own field (amount_minor + currency, with its measured_at), formatted only. The total is AgAPI's `total`
     (two separate bookings, Q114) — never a sum made here. No itinerary → no price.
@@ -34,10 +37,14 @@ GOALS = list(typing.get_args(_IN["goal"]))                       # cheapest · b
 REQUIRED = [f for f in KC.REQUIRED["TripsBestIn"] if f != "end_user"]   # what the person must have said (the end user is ours)
 
 #: the one question per missing field — asked once (Q112); `goal` is in the contract's required list, so it can be asked too
-ASK = {"origin": "Which airport would you fly from?",
+ASK = {"origin": "Where would you fly from?",
        "when": "When would you like to go — a month, or now?",
        "goal": "Should I look for the cheapest, the biggest discount, or the best value?"}
-FIELD_WORDS = {"origin": "the airport you'd fly from", "when": "when you'd like to go", "goal": "what to look for"}
+#: AgAPI's result refused (TAAP didn't resolve their words) → the field to ask again, once
+NOT_FOUND = {"origin_not_found": "origin", "destination_not_found": "destination"}
+AGAIN = {"origin": "I couldn't find “{said}” as a place to fly from. Which city or airport do you mean?",
+         "destination": "I couldn't find “{said}” as a place to go. Which place do you mean?"}
+FIELD_WORDS = {"destination": "where you'd like to go", "origin": "the airport you'd fly from", "when": "when you'd like to go", "goal": "what to look for"}
 GOAL_WORDS = {"cheapest": "the cheapest", "biggest_discount": "the biggest discount", "best_value": "the best value"}
 REFUNDABLE = {"yes": "free cancellation", "no": "non-refundable", "unknown": "cancellation terms not read"}
 
@@ -47,9 +54,12 @@ _DESCRIPTION = (
     "(five-star and business come from their profile). Never guess an origin. Say `say` as given; if it has `itineraries`, every price is "
     "in them exactly as written — never add, round or estimate one.")
 _PROPS = {
-    "origin": {"type": "string", "pattern": "^[A-Za-z]{3}$",
-               "description": "ONLY if they said where they'd fly from: that airport's or city's IATA code (Madrid → MAD). Omit otherwise."},
-    "region": {"type": "string", "maxLength": 60, "description": "their words for where: 'Asia', 'South America', 'anywhere'. Omit if none."},
+    "origin": {"type": "string", "minLength": 2, "maxLength": 80,
+               "description": "ONLY if they said where they'd fly from: EXACTLY their words ('Madrid', 'Tokyo', 'MAD') — never converted. Omit otherwise."},
+    "destination": {"type": "string", "minLength": 2, "maxLength": 120,
+                    "description": "ONLY a NAMED place they want ('Bali', 'Dubai'), exactly as said. Not with region."},
+    "region": {"type": "string", "maxLength": 60,
+               "description": "an OPEN question's area in their words: 'Asia', 'South America', 'anywhere'. Not with destination. Omit if none."},
     "when": {"type": "string", "maxLength": 40, "description": "their words for when: a month ('December', 'March 2027'), 'now', 'next week'"},
     "goal": {"enum": GOALS, "description": "from their words: cheapest · biggest_discount · best_value ('best combination' = best_value)"},
     "budget": {"type": "object", "properties": {"amount_minor": {"type": "integer", "minimum": 0},
@@ -73,7 +83,10 @@ async def _asked_already(account: str, field: str) -> bool:
 
 def request_of(eu: str, a: dict) -> Dict[str, Any]:
     """The op's input: the end user + exactly the fields the person gave (nothing defaulted, nothing derived)."""
-    return {"end_user": eu, **{k: a[k] for k in _PROPS if a.get(k) not in (None, "", {})}}
+    body = {"end_user": eu, **{k: a[k] for k in _PROPS if a.get(k) not in (None, "", {})}}
+    if body.get("destination"):   # a named place is the question; an area beside it is not sent (never both — the contract)
+        body.pop("region", None)
+    return body
 
 
 def _key(body: dict) -> str:
@@ -110,9 +123,12 @@ def read_back(r: dict) -> str:
     """AgAPI's `resolved`, said back: what it understood, every default said (never Sasha's own guess)."""
     party = r.get("party") or {}
     who = f"{party['adults']} adults" if isinstance(party.get("adults"), int) else "the measured party"
-    where = "anywhere" if str(r.get("region") or "").lower() == "anywhere" else f"in {r.get('region')}"
-    n = r.get("destinations")
-    dest = f" ({n} destination{'s' if n != 1 else ''} we measure)" if isinstance(n, int) else ""
+    if r.get("destination"):
+        where, dest = f"to {r['destination']}", ""
+    else:
+        where = "anywhere" if str(r.get("region") or "anywhere").lower() == "anywhere" else f"in {r.get('region')}"
+        n = r.get("candidates")
+        dest = f" ({n} place{'s' if n != 1 else ''} to check)" if isinstance(n, int) else ""
     budget = f", within {_money(r['budget'])}" if r.get("budget") else ""
     return (f"From {r['origin']}, {where}{dest}: {_day(r['check_in'])} to {_day(r['check_out'])}, {r['nights']} nights, {who}, "
             f"{GOAL_WORDS.get(r.get('goal'), r.get('goal'))}{budget}.")
@@ -123,6 +139,8 @@ def _part(kind: str, p: dict) -> str:
         return f"{kind}: not measured yet"
     if p.get("state") == "not_checked_yet":
         return f"{kind}: not checked at these dates yet"
+    if p.get("state") == "could_not_check":
+        return f"{kind}: couldn't be checked" + (f" ({p['why']})" if p.get("why") else "")
     if kind == "Hotel":
         what = p.get("hotel_name") or "the hotel"
         return (f"Hotel: {what}, {_money(p)} for the stay ({REFUNDABLE.get(p.get('refundable'), 'cancellation terms not read')}), "
@@ -160,12 +178,21 @@ async def plan_trip(ctx, a: dict) -> dict:
         r = KC.refusal(env)
         if r.get("code") == ERR.UNKNOWN_OPERATION:
             return {"status": "not_built", "say": "The trip planner isn't switched on yet, so nothing was checked."}
-        if r.get("rule") in ("unsupported_origin", "region_not_measured", "date_phrase"):   # AgAPI's typed refusals, said as given
+        if r.get("rule") in ("region_not_measured", "date_phrase"):   # AgAPI's typed refusals at the call, said as given
             return {"status": "refused", "rule": r["rule"], "say": r["message"],
-                    **({"supported": r["details"]["supported"]} if r["rule"] == "unsupported_origin" and r["details"].get("supported") else {}),
                     **({"measured_regions": r["details"]["measured_regions"]} if r["details"].get("measured_regions") is not None else {})}
         return {"status": "not_sent", "code": r.get("code"), "say": "I couldn't reach the trip planner, so nothing was checked."}
     res = env.get("result") or {}
+    if res.get("status") == "refused":   # TAAP didn't resolve their words: ask again for THAT one thing, once
+        rule, said = (res.get("refusal") or {}).get("rule"), (res.get("refusal") or {}).get("said") or ""
+        f = NOT_FOUND.get(rule)
+        if not f:
+            return {"status": "not_sent", "say": str(res.get("say") or "The trip planner couldn't take that, so nothing was checked.")}
+        if await _asked_already(ctx.account, rule):
+            return {"status": "not_planned", "missing": rule, "rule": rule,
+                    "say": f"I couldn't find “{said}” either, and I won't guess it. Tell me another way whenever you're ready."}
+        return {"status": "ask", "missing": rule, "rule": rule, "ask": AGAIN[f].format(said=said),
+                "how": "Ask `ask` word for word, and nothing else."}
     out = {"status": res["status"], "act_id": res["act_id"], "resolved": res["resolved"], "read_back": read_back(res["resolved"]),
            "say": read_back(res["resolved"]) + " " + str(res.get("say") or "").strip()}
     its = res.get("itineraries") or []

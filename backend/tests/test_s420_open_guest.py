@@ -1,0 +1,182 @@
+"""Sasha 420 · AgAPI's trips.open_guest, Sasha's half: POST /api/booking/trips/open-guest finds or opens THE trip T for a booking item
+(and its person), signed by AgAPI, idempotent by item_ref, no booking logic. Placeholders only — no real name, address or number.
+
+    cd backend && python -m unittest tests.test_s420_open_guest -v
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+import unittest
+import uuid
+from unittest import mock
+
+from booking_signer import open_guest as OG, ops, sign_up as SU, test_identity as TI, trip_record as TR
+
+ITEM = "lst_01JZ0000000000000000000000"
+ITEM2 = "lst_01JZ0000000000000000000001"
+GUEST, DOOR, OTHER = TI.email("s420-guest"), TI.email("s420-door"), TI.email("s420-other")
+SITE = {"given_name": "Test", "family_name": "Guest", "email": GUEST, "phone": TI.number(42), "item_ref": ITEM}
+
+
+class _Conn:
+    """trips + auth.users, in memory — the queries open_guest, sign_up.person and trip_record.open_for_item make."""
+    def __init__(self, db):
+        self.db = db
+
+    def transaction(self):
+        db = self.db
+
+        class _T:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+        db["tx"] += 1
+        return _T()
+
+    async def execute(self, sql, *a):
+        assert "pg_advisory_xact_lock" in sql
+        self.db["locks"].append(a[0])
+
+    async def fetchval(self, sql, *a):
+        if "from auth.users where id" in sql:
+            return a[0] if str(a[0]) in self.db["users"].values() else None
+        if "from auth.users where lower(email)" in sql:
+            return self.db["users"].get(a[0].lower())
+        if sql.startswith("insert into trips"):
+            tid = uuid.uuid4()
+            self.db["trips"].append({"id": tid, "owner_id": a[0], "title": a[1], "destinations": a[2], "travelers": a[3]})
+            return tid
+        raise AssertionError(sql)
+
+    async def fetchrow(self, sql, *a):
+        assert "destinations->>'kanoe' = $1 and destinations->'items' ? $2" in sql
+        for t in self.db["trips"]:
+            d = t["destinations"]
+            if d.get("kanoe") == a[0] and a[1] in (d.get("items") or []):
+                return t
+        return None
+
+
+class OpenGuest(unittest.TestCase):
+    def setUp(self):
+        self.db = {"users": {}, "trips": [], "locks": [], "tx": 0}
+        self.admin = []
+
+        async def run(fn):
+            return await fn(_Conn(self.db))
+
+        async def admin(method, path, body):
+            self.admin.append((method, path))
+            e = body["email"]
+            if e in self.db["users"]:
+                return 422, {"msg": "A user with this email address has already been registered"}
+            self.db["users"][e] = str(uuid.uuid4())
+            return 201, {"id": self.db["users"][e]}
+        for p in (mock.patch.object(OG, "STORE_RUN", run), mock.patch.object(SU, "STORE_RUN", run), mock.patch.object(ops, "ADMIN", admin)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def call(self, body):
+        r = asyncio.run(OG.open_guest(body))
+        return (r.status_code, json.loads(r.body)) if hasattr(r, "status_code") else (200, r)
+
+    def test_the_site_form_opens_a_person_and_their_T(self):
+        s, r = self.call(dict(SITE))
+        self.assertEqual(s, 200)
+        acct = self.db["users"][GUEST]
+        self.assertEqual(r, {"ok": True, "trip_ref": f"trip:{self.db['trips'][0]['id']}", "person": f"sasha:{acct}", "opened": True})
+        t = self.db["trips"][0]
+        self.assertEqual(str(t["owner_id"]), acct)
+        self.assertEqual(t["destinations"], {"kanoe": TR.GUEST, "items": [ITEM], "opened_by": "site_form"})
+        self.assertEqual(t["travelers"], [{k: SITE[k] for k in ("given_name", "family_name", "email", "phone")}])   # on THIS T only
+        self.assertNotIn("plan", t["destinations"])   # Q14: no reader of trips lists it until AgAPI's manage proof
+
+    def test_the_same_item_again_is_the_same_T(self):
+        _, a = self.call(dict(SITE))
+        _, b = self.call(dict(SITE))
+        self.assertEqual(a["trip_ref"], b["trip_ref"])
+        self.assertEqual((a["opened"], b["opened"]), (True, False))
+        self.assertEqual(len(self.db["trips"]), 1)
+        self.assertEqual(self.db["locks"], ["trips.open_guest:" + ITEM] * 2)   # under the item's lock, every time
+
+    def test_an_address_that_already_has_an_account_is_that_person(self):
+        self.db["users"][GUEST] = existing = str(uuid.uuid4())
+        _, r = self.call({**SITE, "email": GUEST.upper()})
+        self.assertEqual(r["person"], f"sasha:{existing}")   # Q14: one person, one record — never a second account
+
+    def test_the_door_form_uses_the_person_the_door_holds(self):
+        acct = str(uuid.uuid4())
+        self.db["users"][DOOR] = acct
+        s, r = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})
+        self.assertEqual((s, r["person"], r["opened"]), (200, f"sasha:{acct}", True))
+        self.assertEqual(self.db["trips"][0]["destinations"]["opened_by"], "door")
+        self.assertEqual(self.db["trips"][0]["travelers"], [])
+        self.assertEqual(self.admin, [])   # no person is opened by the door's form
+
+    def test_the_door_form_for_nobody_opens_nothing(self):
+        s, r = self.call({"person": f"sasha:{uuid.uuid4()}", "item_ref": ITEM})
+        self.assertEqual((s, r["rule"]), (404, "no_such_person"))
+        self.assertEqual(self.db["trips"], [])
+
+    def test_an_item_on_someone_elses_T_is_refused(self):
+        self.call(dict(SITE))
+        other = str(uuid.uuid4())
+        self.db["users"][OTHER] = other
+        s, r = self.call({"person": f"sasha:{other}", "item_ref": ITEM})
+        self.assertEqual((s, r["rule"]), (409, "item_taken"))
+        self.assertEqual(len(self.db["trips"]), 1)
+
+    def test_a_bad_body_opens_nothing(self):
+        for body in ({**SITE, "item_ref": "nope"}, {**SITE, "email": "not-an-address"}, {**SITE, "phone": ""},
+                     {**SITE, "born_on": "2000-01-01"}, {"person": "usr_X", "item_ref": ITEM}, {"person": "sasha:x", "item_ref": ITEM, "x": 1}):
+            s, r = self.call(body)
+            self.assertEqual((s, r["rule"]), (422, "invalid_input"), body)
+        self.assertEqual((self.db["trips"], self.admin), ([], []))
+
+    def test_a_store_that_does_not_answer_is_503_never_a_trip_ref(self):
+        async def down(fn):
+            raise ConnectionError("down")
+        with mock.patch.object(OG, "STORE_RUN", down):
+            s, r = self.call({"person": f"sasha:{uuid.uuid4()}", "item_ref": ITEM})
+        self.assertEqual((s, r["rule"]), (503, "store_down"))
+        self.assertNotIn("trip_ref", r)
+
+
+class SignedThroughTheRealMount(unittest.TestCase):
+    """The route on the real app (/api/booking/*): past the booking key (gate.EXEMPT), and only with AgAPI's signature."""
+
+    def post(self, raw, sig=None):
+        asyncio.set_event_loop(asyncio.new_event_loop())   # app.main's imports make an asyncio.Lock (3.9 needs a loop)
+        from fastapi.testclient import TestClient
+        from app.main import app
+        h = {"content-type": "application/json", **({"X-Kanoe-Invite-Signature": sig} if sig else {})}
+        return TestClient(app).post("/api/booking/trips/open-guest", content=raw, headers=h)
+
+    def sign(self, secret, raw):
+        t, n = str(int(time.time())), secrets.token_hex(12)
+        return f"t={t},n={n},v1=" + hmac.new(secret.encode(), f"{t}.{n}.{raw}".encode(), hashlib.sha256).hexdigest()
+
+    def test_unsigned_is_refused_and_signed_reaches_it(self):
+        raw = json.dumps({"item_ref": "nope"})
+        with mock.patch.dict(os.environ, {"SASHA_AGAPI_INVITE_SECRET": "s3cret-for-tests"}):
+            r = self.post(raw)
+            self.assertEqual((r.status_code, r.json()["rule"]), (401, "unsigned"))
+            r = self.post(raw, self.sign("wrong", raw))
+            self.assertEqual((r.status_code, r.json()["rule"]), (401, "unsigned"))
+            sig = self.sign("s3cret-for-tests", raw)
+            r = self.post(raw, sig)
+            self.assertEqual((r.status_code, r.json()["rule"]), (422, "invalid_input"))   # through the door, to the body check
+            self.assertEqual(self.post(raw, sig).status_code, 401)   # the same nonce twice: refused
+
+    def test_no_secret_on_the_server_refuses_everything(self):
+        raw = json.dumps({"item_ref": ITEM})
+        with mock.patch.dict(os.environ, {"SASHA_AGAPI_INVITE_SECRET": ""}):
+            self.assertEqual(self.post(raw, self.sign("", raw)).status_code, 401)

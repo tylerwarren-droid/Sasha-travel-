@@ -37,6 +37,8 @@ EXEMPT |= {("GET", "/api/booking/demo-spa"), ("POST", "/api/booking/demo-spa/log
 EXEMPT |= {("GET", "/api/booking/google/callback")}
 # CR 91 · AgAPI's founder page (/admin/access) asks Sasha to create a sign-in: no booking key rides on it; it is HMAC-signed (ops.invite_from_agapi)
 EXEMPT |= {("POST", "/api/booking/ops/invite-from-agapi")}
+# Sasha 420 · AgAPI's trips.open_guest asks Sasha for the trip T: server to server, HMAC-signed the same way (ops.agapi_signed)
+EXEMPT |= {("POST", "/api/booking/trips/open-guest")}
 # CR 86 · Microsoft's OAuth redirect: the same — its signed, 10-minute `state` names the account (outlook.py)
 EXEMPT |= {("GET", "/api/booking/outlook/callback")}
 # Sasha 198 R8 · Duffel's webhook: no key can ride on it; each event is HMAC-signed and verified (duffel_webhook.verify)

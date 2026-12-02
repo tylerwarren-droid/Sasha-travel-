@@ -1,6 +1,6 @@
 {
  "package": "@kanoe/contract / kanoe-contract",
- "version": "1.133.0",
+ "version": "1.138.0",
  "agapi_version": "1.3",
  "agapi_served": [
   "1.3",
@@ -9,20 +9,20 @@
   "1.0"
  ],
  "ad_door": "kanoe-ad-door.1",
- "operations": 130,
- "reads": 64,
+ "operations": 131,
+ "reads": 65,
  "acts": 66,
  "door_kinds": 21,
  "error_codes": 40,
  "sources_sha256": {
-  "agapi_service/offseason.py": "1de4404e86db1e083cd51781912cc1563bd3347495cb28ea51197d6254c5fb91",
+  "agapi_service/offseason.py": "ecf40560c76da8531aacce21c306d6a8bc67af649b162b820453353f9326620c",
   "spec/ext/ad-door.json": "6fa85183b1e62190dba0071b0d773341391b4d28f1937b9614f827b13e240349",
   "spec/v1/operations.json": "435ee371e02224cc72fe1c3b2e91a330769d6d7a63ae5a58610c5e7786e55ef8",
-  "spec/ext/operations.ext.json": "032492eedce003df6588224bfe2986e5ac736acc553af9869e6f6a6185d4a405",
+  "spec/ext/operations.ext.json": "92e74695618dabab38d6763480ddb1210398b04272db1596667003e0b3c430b0",
   "spec/v1/error-codes.json": "a53800f58ec80c9934e27881b1a88470c87cfeb8cccc58ebb9baf82064e42447",
   "spec/ext/error-codes.ext.json": "1e007897044a1513c3c9584c832790feacaacd78462ddfdc427a50b91b56adcd",
-  "spec/ext/error-rules.json": "0b8aa96b35f3e19079cd58a52ecb534ed598e02fa42c5aed9911ababb84fd9e7",
-  "spec/ext/kanoe-sandbox.schema.json": "d9d711b4449f88534340e79f266875715c2f17c45bdd604492ede5ec047c5489",
+  "spec/ext/error-rules.json": "3643cb29eafe3a40eb5094c42b8d949c3e4130e7d607f20bbb505bdbea4c13a4",
+  "spec/ext/kanoe-sandbox.schema.json": "1878b4ee13835371d1379f3e2732c42340b84440ee28c438ffa8c12fd5f38c50",
   "spec/v1/schemas/approval.schema.json": "fb9ac95b7b5659d3691c403d4352c8c9ff3a941dd193150c3a5de4cc5a84ab16",
   "spec/v1/schemas/common.schema.json": "e1f56551f3719fe24c908d8498f6c4909e70ddcdbb7766133c4923a67be6bb4b",
   "spec/v1/schemas/error.schema.json": "8a760897840318e120665df2fb334b0c1b54c1fe13c3d10a64f17235d7b9173d",
@@ -35,12 +35,12 @@
   "spec/v1/schemas/tools/tools.schema.json": "e31cf01bf6ebcb36ea9053ab913c1cee83ee0870b9ff15bfb45a027c4a71dd01"
  },
  "files_sha256": {
-  "index.d.ts": "1c2686f5a6edaa5ce7c5aebcf3ca644e4ddcab071fb7f4f077949b12381af4bf",
-  "index.js": "af61e6792f88c3014becd7aaaf32cb26be3e5e467b15882cc99db2ed1b0b0d0d",
-  "package.json": "93cac40f9d099569695e8c93d559f03ee6f4cbd7abc53479440557b344c27ed2",
-  "python/kanoe_contract/__init__.py": "18efce7ba4237dc765dda1afb4bcf650c68b40282f939efa6d24a32c0e217d4f",
+  "index.d.ts": "cbc19e2501235c92040a4101b8e4e2741ddae5a3e3348dc5d2a737e9bcbe9a2c",
+  "index.js": "e54ae5050ea712daebc342c4619e88cd0a5bcd8f1dcd0681296090f7ce30bb51",
+  "package.json": "8c880e6a40dfae9fc0aab4568fee68387691f261ba4049e4c2dc42c1fdb29e93",
+  "python/kanoe_contract/__init__.py": "49b4b920658a2db44d49fffcccd3f19e5e79f57a24454654f0902c498e7ab216",
   "python/kanoe_contract/ratchet.py": "2d5e6a50a1df2856620216b45e7a45a2b999e8fae3272bf989c9e7598d8a958a",
-  "python/pyproject.toml": "b149ed816eceffad487650e513bda1443676bd324d0b2e65437a867a74332944",
+  "python/pyproject.toml": "ae3067140741d2865ce79afc8f48ec24e5f2b52b6f493679b65f56ade93d3f87",
   "ratchet/ratchet.mjs": "8913bad8a62140fa0e32ba826d97b02503b2cbcfdac4f8b06ee75547210416bf"
  }
 }

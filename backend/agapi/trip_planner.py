@@ -16,6 +16,10 @@ What Sasha holds, and what she never does:
   · NO region, destination or airport list lives in Sasha (tests/test_t1_trip_planner.py's ratchet).
   · Every price said is AgAPI's own field (amount_minor + currency, with its measured_at), formatted only. The total is AgAPI's `total`
     (two separate bookings, Q114) — never a sum made here. No itinerary → no price.
+  · T-5 · AgAPI still reading (status checking / nothing_read_yet): the act is WRITTEN DOWN first ({act_id, end_user} in the account's
+    memory, kind WAITING — Sasha 183: a watcher held only in memory dies with a deploy), then trips.answer {act_id, end_user} is read on
+    an interval (ANSWER_EVERY_S; no time is promised) until ready or refused, and the answer is said on the person's door through the
+    ONE outcome send (booking_signer/channel.tell). trips.best is never called again for a result (the same key only replays it).
 """
 from __future__ import annotations
 
@@ -115,6 +119,15 @@ async def _send(account: str, body: dict) -> Dict[str, Any]:
         return await AR.post(url, key, OP.TRIPS_BEST, body, TIMEOUT_S)
 
 
+async def _answer(account: str, act_id: str, end_user: str) -> Dict[str, Any]:
+    """trips.answer: a READ of the act's answer (no Idempotency-Key — the contract's own rules build the request)."""
+    from agapi import agapi_route as AR, venue_submit as VS
+    url, key = await AR.client_for(VS.FAMILY, account)
+    if not key:
+        return {"ok": False, "error": {"code": "not_configured", "message": "the trip planner isn't switched on here", "retryable": True}}
+    return await AR.post(url, key, OP.TRIPS_ANSWER, {"act_id": act_id, "end_user": end_user}, TIMEOUT_S)
+
+
 def _money(p: dict) -> str:
     from booking_signer.flight_manage import money
     return money(p["amount_minor"] / 100, p["currency"])
@@ -139,7 +152,7 @@ def read_back(r: dict) -> str:
     else:
         where = "anywhere" if str(r.get("region") or "anywhere").lower() == "anywhere" else f"in {r.get('region')}"
         n = r.get("candidates")
-        dest = f" ({n} place{'s' if n != 1 else ''} to check)" if isinstance(n, int) else ""
+        dest = f" ({n} place{'s' if n != 1 else ''} to check)" if isinstance(n, int) and n > 0 else ""   # T-5 · none: said not at all
     budget = f", within {_money(r['budget'])}" if r.get("budget") else ""
     return (f"From {r['origin']}, {where}{dest}: {_day(r['check_in'])} to {_day(r['check_out'])}, {r['nights']} nights, {who}, "
             f"{GOAL_WORDS.get(r.get('goal'), r.get('goal'))}{budget}.")
@@ -196,23 +209,132 @@ async def plan_trip(ctx, a: dict) -> dict:
                     **({"measured_regions": r["details"]["measured_regions"]} if r["details"].get("measured_regions") is not None else {})}
         return {"status": "not_sent", "code": r.get("code"), "say": NOT_SENT["unreachable"]}
     res = env.get("result") or {}
-    if res.get("status") == "refused":   # TAAP didn't resolve their words: ask again for THAT one thing, once
-        rule, said = (res.get("refusal") or {}).get("rule"), (res.get("refusal") or {}).get("said") or ""
-        f = NOT_FOUND.get(rule)
-        if not f:
-            return {"status": "not_sent", "say": str(res.get("say") or NOT_SENT["not_taken"])}
-        if await _asked_already(ctx.account, rule):
-            return {"status": "not_planned", "missing": rule, "rule": rule,
-                    "say": f"I couldn't find “{said}” either, and I won't guess it. Tell me another way whenever you're ready."}
-        return {"status": "ask", "missing": rule, "rule": rule, "ask": AGAIN[f].format(said=said), "say": AGAIN[f].format(said=said)}
+    if res.get("status") == "refused":
+        return await _refused(ctx.account, res)
     out = {"status": res["status"], "act_id": res["act_id"], "resolved": res["resolved"], "read_back": read_back(res["resolved"]),
-           "say": read_back(res["resolved"]) + " " + str(res.get("say") or "").strip()}
-    its = res.get("itineraries") or []
-    if its:   # fewer than three is fewer, never padded (T-4)
-        out["itineraries"] = itinerary_lines(its)
-        out["say"] += " " + " ".join(out["itineraries"])
-    out["say"] = out["say"].strip()
+           "say": answer_words(res)}
+    if res.get("itineraries"):
+        out["itineraries"] = itinerary_lines(res["itineraries"])
+    if res["status"] in STILL_READING:   # T-5 · written down BEFORE she says it's being checked; the answer comes on their door
+        await wait_for(ctx.account, res["act_id"], eu)
     return out
+
+
+async def _refused(account: str, res: dict) -> dict:
+    """TAAP didn't resolve their words: ask again for THAT one thing, once (in the turn, or when the answer arrives later)."""
+    rule, said = (res.get("refusal") or {}).get("rule"), (res.get("refusal") or {}).get("said") or ""
+    f = NOT_FOUND.get(rule)
+    if not f:
+        return {"status": "not_sent", "say": str(res.get("say") or NOT_SENT["not_taken"])}
+    if await _asked_already(account, rule):
+        return {"status": "not_planned", "missing": rule, "rule": rule,
+                "say": f"I couldn't find “{said}” either, and I won't guess it. Tell me another way whenever you're ready."}
+    return {"status": "ask", "missing": rule, "rule": rule, "ask": AGAIN[f].format(said=said), "say": AGAIN[f].format(said=said)}
+
+
+def answer_words(res: dict) -> str:
+    """THE words of an answer, in the turn or delivered later: AgAPI's resolved said back, AgAPI's own say, then each itinerary."""
+    words = [read_back(res["resolved"]), str(res.get("say") or "").strip()]
+    if res.get("itineraries"):   # fewer than three is fewer, never padded (T-4)
+        words += itinerary_lines(res["itineraries"])
+    return " ".join(w for w in words if w).strip()
+
+
+# ── T-5 · the answer, delivered when AgAPI has it ──────────────────────────────────────────────────────────────────────────────
+STILL_READING = ("checking", "nothing_read_yet")
+WAITING = "trip_answers"        # the account's memory kind: {act_id: {"end_user", "at"}} — survives a deploy (restore())
+ANSWER_EVERY_S = 60.0           # how often trips.answer is read while any request waits (never said to the person as a time)
+LOST = "I couldn't get the trip planner's answer, so nothing was planned. Ask me again whenever you like."
+_WAITING: Dict[str, Dict[str, dict]] = {}
+_task: Optional[Any] = None
+
+
+async def _keep(account: str) -> None:
+    from agapi import s2_memory as M
+    await M.put_kind(account, WAITING, _WAITING.get(account) or None)
+
+
+async def wait_for(account: str, act_id: str, end_user: str) -> None:
+    from sasha_clock import real_now
+    from datetime import timezone
+    w = _WAITING.setdefault(account, {})
+    if act_id not in w:   # the same request again replays the same act: one wait
+        w[act_id] = {"end_user": end_user, "at": real_now(timezone.utc).isoformat()}
+        await _keep(account)
+    start()
+
+
+async def check_once(account: str, act_id: str) -> str:
+    """One read of one waiting answer → "waiting" | "told". A retryable failure waits for the next read; any other ends the wait, said."""
+    w = (_WAITING.get(account) or {}).get(act_id)
+    if not w:
+        return "told"
+    env = await _answer(account, act_id, w["end_user"])
+    if not env.get("ok"):
+        if (env.get("error") or {}).get("retryable"):
+            return "waiting"
+        log.warning("[trip_planner] trips.answer refused %s: %s", act_id, KC.refusal(env).get("code"))
+        text, calls = LOST, []
+    else:
+        res = env.get("result") or {}
+        if res.get("status") in STILL_READING:
+            return "waiting"
+        if res.get("status") == "refused":
+            out = await _refused(account, res)
+            text, calls = out["say"], [{"tool": TOOL, "ok": True, "status": out["status"], "missing": out.get("missing")}]
+        else:
+            text, calls = answer_words(res), []
+    from booking_signer import channel as CH
+    await CH.tell(account, text, news_key=f"trip_answer:{act_id}")
+    if calls:   # a question asked by the delivered answer is what their next reply answers (the one pending record)
+        from agapi import s2_memory as M
+        await M.note_pending(account, calls, text)
+    (_WAITING.get(account) or {}).pop(act_id, None)
+    await _keep(account)
+    if not _WAITING.get(account):
+        _WAITING.pop(account, None)
+    return "told"
+
+
+async def _sweep_once() -> None:
+    for account in list(_WAITING):
+        for act_id in list(_WAITING.get(account) or {}):
+            try:
+                await check_once(account, act_id)
+            except Exception as e:
+                log.warning("[trip_planner] answer not read: %s", type(e).__name__)
+        if not _WAITING.get(account):
+            _WAITING.pop(account, None)
+
+
+async def _forever() -> None:
+    import asyncio
+    while _WAITING:
+        await asyncio.sleep(ANSWER_EVERY_S)
+        await _sweep_once()
+
+
+def start() -> None:
+    import asyncio
+    global _task
+    if _task is None or _task.done():
+        try:
+            _task = asyncio.get_running_loop().create_task(_forever())
+        except RuntimeError:
+            _task = None
+
+
+async def restore() -> int:
+    """At start-up: every account's waiting answers back into the sweep (as s2_outcomes.restore). → how many accounts."""
+    from agapi import s2_memory as M
+    n = 0
+    for account, waiting in await M.accounts_with(WAITING):
+        if waiting and account not in _WAITING:
+            _WAITING[account] = dict(waiting)
+            n += 1
+    if _WAITING:
+        start()
+    return n
 
 
 def tools() -> List[dict]:

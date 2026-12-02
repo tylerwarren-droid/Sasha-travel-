@@ -14,6 +14,7 @@ Replaces v0._named_movement (394), a reader that merged two records by name.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import unicodedata
@@ -177,6 +178,55 @@ async def group_now(account: Optional[str], store: Any = None) -> Optional[str]:
     if isinstance(k, dict) and k.get("kind") == "group" and str(k.get("id")) in ids:
         return str(k["id"])
     return ids[0] if len(ids) == 1 else None
+
+
+GUEST = "guest/1"   # destinations.kanoe of a T opened for a booking item (Sasha 420): it holds the item's reference, nothing else
+
+
+class ItemTaken(Exception):
+    """The item is already on another person's T: never returned, never moved."""
+
+
+async def open_for_item(conn, owner, item_ref: str, opened_by: str, travellers: List[Dict[str, Any]]) -> tuple:
+    """Sasha 420 · AgAPI's trips.open_guest, Sasha's half: THE T for one booking item, found or opened — ONE per item_ref, race-safe
+    (a transaction-scoped lock on the item_ref). The same item for the same person → the same T (a retry, a second door); for another
+    person → ItemTaken. T holds only the item's reference (AgAPI's lst_ ULID), how it was opened, and the traveller as given for THIS
+    booking (trips.travelers) — never written onto the person's account. Inside the caller's connection. → (trip id, opened now?).
+
+    ⚠ KANOE Q14: a T opened from the SITE's form is not the person's to see in Sasha until AgAPI's manage proof (the emailed link
+    opened). It carries no plan and no items, so no reader of trips lists it today (plan_store's readers need a plan; the bookings
+    bucket is found by its title; trip_items joins need an item). A reader that ever shows it asks AgAPI's proof first."""
+    from .plan_store import _jsonable   # objects, not strings: the driver's jsonb codec encodes them (a string stays a JSON string)
+    async with conn.transaction():
+        await conn.execute("select pg_advisory_xact_lock(hashtext($1))", "trips.open_guest:" + item_ref)
+        row = await conn.fetchrow("select id, owner_id from trips where destinations->>'kanoe' = $1 and destinations->'items' ? $2 "
+                                  "order by created_at limit 1", GUEST, item_ref)
+        if row:
+            if str(row["owner_id"]) != str(owner):
+                raise ItemTaken(item_ref)
+            return str(row["id"]), False
+        dest = {"kanoe": GUEST, "items": [item_ref], "opened_by": opened_by}
+        tid = await conn.fetchval("insert into trips (owner_id, title, destinations, travelers) values ($1, $2, $3::jsonb, $4::jsonb) "
+                                  "returning id", owner, "Your stay", _jsonable(dest), _jsonable(travellers))
+        return str(tid), True
+
+
+GUEST_FIELDS = ("given_name", "family_name", "email", "phone")
+
+
+async def guest_of(conn, trip_id) -> Optional[Dict[str, Any]]:
+    """Sasha 420 · P154 · THE ONE READ of a trip's guest — the traveller as given for THIS trip (trips.travelers, written once by
+    open_for_item: the site's form as typed; a door's trip by its door), for ANY trip. Never read from, or copied to, the account.
+    → None: no such trip · {"guest": {the four}} · {"missing": [...]}: the trip holds no (or part of a) guest — never guessed."""
+    row = await conn.fetchrow("select travelers from trips where id = $1", trip_id)
+    if row is None:
+        return None
+    t = row["travelers"]
+    t = json.loads(t) if isinstance(t, str) else t
+    first = (t or [{}])[0] if isinstance(t, list) and t else {}
+    got = {k: str(first.get(k) or "").strip() for k in GUEST_FIELDS} if isinstance(first, dict) else {}
+    missing = [k for k in GUEST_FIELDS if not got.get(k)]
+    return {"missing": missing} if missing else {"guest": got}
 
 
 async def bucket(conn, owner, title: str):

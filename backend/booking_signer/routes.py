@@ -581,6 +581,8 @@ router.include_router(invitations.router)   # S-80 · /api/booking/invite (publi
 router.include_router(mailbox.router)   # S-82 · /api/booking/mailbox
 from . import ops as _ops  # noqa: E402
 router.include_router(_ops.router)   # Sasha 121 · /api/booking/ops (founder only)
+from . import open_guest as _open_guest  # noqa: E402
+router.include_router(_open_guest.router)   # Sasha 420 · /api/booking/trips/open-guest (AgAPI's signed call only)
 # Sasha 254 · Kanoe Demo Market (Sasha 121 F) RETIRED (Tyler row 817): its pages and founder login route are gone
 from . import hotel_test as _hotel_test  # noqa: E402
 router.include_router(_hotel_test.router)   # Sasha 135 · /api/booking/travel/hotel/* (TEST bookings: no hotel contacted)

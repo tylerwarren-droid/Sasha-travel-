@@ -166,6 +166,178 @@ class TheRetryResendsTheSameRequest(Below):
         self.assertNotIn(ACCT, VN._REQ)                                           # THIS request's words closed (Sasha 392)
 
 
+class TheBareYesResendsIt(Below):
+    """Sasha 437 · found by the sandbox voice proof (2 Dec 13:25, replay store): after the unsent send, her "Want me to try again?" and
+    the guest's bare "yes" — the model got it as an open question, called NO tool, and said nothing was waiting. The bare yes is read
+    by code from the ONE pending record (agapi/pending), at the door every surface uses (sasha.turn); the turn that went unsent writes
+    it (s2_memory.step_pending). Entered here exactly as the proof enters: the real send, the turn's own note, then sasha.turn."""
+
+    ASK = "Nothing reached Casa Gate, so the table for two isn't booked. Want me to try again?"
+
+    def setUp(self):
+        super().setUp()
+        from agapi import s2_memory as MEM
+        self.rec = {}
+
+        async def load(run_, account):
+            return dict(self.rec.get(account) or {})
+
+        async def save(run_, account, m):
+            self.rec[account] = dict(m)
+        for q in (mock.patch.object(MEM, "_run", lambda: object()), mock.patch.object(MEM, "_db_load", load),
+                  mock.patch.object(MEM, "_db_save", save), mock.patch.object(MEM, "_load", lambda a: load(None, a))):
+            q.start()
+            self.addCleanup(q.stop)
+        self.MEM = MEM
+
+    def unsent_turn(self):
+        self.first()
+        run(self.MEM.note_pending(ACCT, [{"tool": "hold_venue", "ok": False, "code": "not_sent"}], self.ASK))
+
+    def yes(self, words="yes"):
+        import types
+        from agapi import pending as PEND
+        from app.agent import sasha as AG
+        from tests.test_agapi_guards import _Block, _Stream
+        import app.services.llm as LLM
+        models = []
+
+        class Msgs:
+            def stream(self, **kw):
+                models.append(1)
+                return _Stream(types.SimpleNamespace(content=[_Block(type="text", text="Trying again now.")]))
+
+            async def create(self, **kw):
+                return types.SimpleNamespace(content=[_Block(type="text", text="ok")])
+        real = API.call
+        calls = []
+
+        async def door(ctx, name, args):   # the tool the turn calls by code, run through the REAL dispatcher as the proof's guest
+            calls.append(name)
+            return await real(API.Ctx(account=ACCT, mode="test", user_said=words, session="s436", surface="s2", via="wa"), name, args)
+        with mock.patch.object(LLM, "client", types.SimpleNamespace(messages=Msgs())), mock.patch.object(API, "call", door):
+            evs = run(self._go(AG, words))
+        return evs, models, calls, PEND
+
+    @staticmethod
+    async def _go(AG, words):
+        return [ev async for ev in AG.turn(ACCT, words, [], "t437")]
+
+    def test_the_bare_yes_after_try_again_resends_the_same_request(self):
+        self.unsent_turn()
+        self.assertEqual(self.rec[ACCT]["pending"]["kind"], "retry")
+        evs, models, calls, PEND = self.yes()
+        self.assertEqual([c for c in calls if c not in ("get_total", "get_trip", "get_status")], ["book_venue"])   # by code; reads only besides
+        self.assertEqual(len(_Net.sent), 2)
+        self.assertEqual(wire(_Net.sent[0]), wire(_Net.sent[1]))      # the same URL, bytes, Idempotency-Key and Approval on the wire
+        self.assertEqual(self.built[0], self.built[1])
+        self.assertEqual(self.agapi.ops().count("approvals.mandate"), 1)
+        self.assertNotIn(PEND.NOTHING, [e.get("text") for e in evs if e["type"] == "done"])
+
+    def test_a_later_question_is_what_the_yes_answers(self):
+        self.unsent_turn()
+        run(self.MEM.note_pending(ACCT, [], "Of course. Do you need flights too?"))   # her next reply: the retry offer is no longer open
+        st = run(__import__("agapi.pending", fromlist=["now"]).now(ACCT))
+        self.assertEqual(st["now"]["kind"], "question")
+
+    def test_once_it_can_no_longer_go_the_yes_is_her_question(self):
+        from agapi import pending as PEND
+        self.unsent_turn()
+        VN._HELD[ACCT]["request"]["built_at"] = time.time() - BRQ.MANDATE_S - 1   # the instruction's 30 minutes are over
+        st = run(PEND.now(ACCT))
+        self.assertEqual(PEND.resolve_yes(st), {"do": "model"})                    # never resent: her question, as ever
+
+
+class TheHeldBookingIsAPlaceNotAName(Below):
+    """Sasha 437 · "the same booking" is decided by ONE identity — the place id the held booking was prepared for — never by comparing
+    names (venues._is_held). The real mismatch: AgAPI names the held venue "Taverna Correo · Demo"; the model's retry names it as the card
+    did, "Taverna Correo", with no place id. On Kanoe's own test card the test-venue mapping (test_venues.vet) rewrites the call first, so
+    this runs on a venue it doesn't rewrite — every real venue whose AgAPI name differs from its card's."""
+
+    PID = "ChIJtavernacorreo437"
+
+    def tc(self, words, n, **over):
+        from agapi import test_venues as TV
+        args = {"name": "Taverna Correo", "city": "Madrid", "country": "ES", "what": "dinner", "party": 2, "day": self.day,
+                "time": self.hhmm, "place_id": self.PID, "idempotency_key": f"s437-{n}", **over}
+        VN.request_heard(ACCT, words)
+        rungs = {"email": ALL4["email"]}
+
+        async def as_given(ctx, a):
+            return a
+        with mock.patch.object(VN, "_read", reader(rungs, "Taverna Correo · Demo")), mock.patch.object(VN, "engine_channel", engine_from(rungs, None)), \
+                mock.patch.object(TV, "vet", as_given):
+            return run(API.call(API.Ctx(account=ACCT, mode="test", user_said=words, session="s436", surface="s2", via="wa"), "hold_venue",
+                                {k: v for k, v in args.items() if v is not None}))
+
+    def setUp(self):
+        super().setUp()
+        VN.remember_cards(ACCT, [{"place_id": self.PID, "name": "Taverna Correo", "city": "Madrid", "country": "ES"}])   # the card they saw
+        _Net.answers = [REFUSED]
+        out = self.tc(f"Book a table for 2 at Taverna Correo on {self.day} at {self.hhmm}, please.", 1)
+        self.assertEqual(out["error"]["code"], "not_sent")
+        self.assertEqual((VN._HELD[ACCT]["venue"], VN._HELD[ACCT]["place_id"]), ("Taverna Correo · Demo", self.PID))
+
+    def test_the_cards_name_without_a_place_id_is_the_held_booking(self):
+        again = self.tc("yes, try again", 2, place_id=None)          # "Taverna Correo" — the name on the card, not AgAPI's
+        self.assertTrue(again["ok"], again)
+        self.assertEqual(wire(_Net.sent[0]), wire(_Net.sent[1]))      # resent: the same URL, bytes, Idempotency-Key and Approval
+        self.assertEqual(self.agapi.ops().count("approvals.mandate"), 1)
+
+    def test_a_name_on_no_card_is_never_resent_as_the_held_booking(self):
+        self.tc("book Bar Otro instead", 2, name="Bar Otro", place_id=None)
+        self.assertFalse(len(_Net.sent) == 2 and wire(_Net.sent[0]) == wire(_Net.sent[1]))   # never Taverna Correo's request again
+
+    def test_a_place_id_is_decided_by_the_id_alone(self):
+        import inspect
+        for fn in (VN._same_booking, VN.hold_venue):
+            self.assertNotIn("_base(", inspect.getsource(fn))   # every caller asks _is_held: the one identity
+        held = {"place_id": self.PID, "venue": "Taverna Correo · Demo"}
+        ctx = API.Ctx(account=ACCT, mode="test", user_said="", session="s436", surface="s2", via="wa")
+        self.assertFalse(VN._is_held(ctx, {"name": "Taverna Correo · Demo", "place_id": "ChIJother"}, held))   # the same NAME, another place
+        self.assertTrue(VN._is_held(ctx, {"name": "Taverna Correo"}, held))                                  # the card's name → its id
+
+
+class TheProofForcesOneFirstFailure(unittest.TestCase):
+    """Sasha 437 · the sandbox proof (scripts/voice_proof) holds back the guest's FIRST submit at the transport (approval_required — AgAPI
+    acted on nothing), so the retry runs for real; it passes only when the retry sent the SAME Idempotency-Key and AgAPI made ONE act."""
+
+    def go(self, keys_sent):
+        from scripts import voice_proof as VP
+        from booking_signer import guest_accounts as GA, ops
+        import scripts.core_suites as CS
+        wire_seen = []
+
+        async def real_post(url, key, op, body, timeout, **kw):
+            wire_seen.append(AR._ACT_KEY.get())
+            return {"ok": True, "result": {"status": "sent", "act_id": "act_437"}}
+
+        async def guest(a, turns, VT, BR, contact=""):   # the conversation, reduced to its two sends (each under ITS request's key)
+            outs = []
+            for k in keys_sent:
+                with AR.act_key(k):
+                    outs.append(await AR.post("https://sandbox.test", "k", "venue.submit_booking", {}, 5))
+            acts = [o["result"]["act_id"] for o in outs if o.get("ok")]
+            return [{"act_id": x} for x in acts], ["Booking now: Taverna Correo · Demo, 2 people."]
+        with mock.patch.object(AR, "post", real_post), \
+                mock.patch.object(GA, "create_guest", mock.AsyncMock(return_value=({"account_id": "acct-437"}, None))), \
+                mock.patch.object(VS, "target", mock.AsyncMock(return_value="sandbox")), \
+                mock.patch.object(CS, "_book_by_voice", guest), mock.patch.object(ops, "ADMIN", mock.AsyncMock(return_value=(200, {}))):
+            out = run(VP.run(mock.AsyncMock()))
+            self.assertIs(AR.post, real_post)            # put back
+        return out, wire_seen
+
+    def test_the_retry_with_the_same_key_passes(self):
+        out, wire_seen = self.go(["vsubmit_a", "vsubmit_a"])
+        self.assertEqual(wire_seen, ["vsubmit_a"])        # the first was held back before the transport; the retry reached it
+        self.assertEqual((out["booked"], out["act_id"], out["retry"]), (True, "act_437", {"submits": 2, "same_key": True}))
+
+    def test_a_retry_under_a_new_key_fails_the_proof(self):
+        out, _ = self.go(["vsubmit_a", "vsubmit_b"])
+        self.assertFalse(out["booked"])
+        self.assertIn("same key False", out["why"])
+
+
 class NotARetry(Below):
     def test_another_party_in_their_words_is_a_new_request(self):
         self.first()

@@ -193,7 +193,7 @@ class TheSandboxBookingRecordsWhatHappened(unittest.TestCase):
         self.assertIn("outcome = await voice_proof.run(real_call, real_engine)", g)
         self.assertIn("await _MGl.mark_voice_proof(outcome)", g)
         vp = (ROOT / "scripts" / "voice_proof.py").read_text()
-        self.assertIn('outcome = ({"booked": True, "act_id": acts[0]', vp)     # booked only with an AgAPI act
+        self.assertIn('outcome = {"booked": True, "act_id": acts[0]', vp)      # booked only with an AgAPI act (Sasha 437: and its retry's one key)
 
 
 import os

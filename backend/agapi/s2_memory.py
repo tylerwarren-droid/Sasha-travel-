@@ -215,8 +215,14 @@ def step_pending(m: dict, calls: list, reply: str, made: bool = False) -> dict:
     if done("book") and (m.get("pending") or {}).get("kind") == "yes":
         m["pending"] = None
     q = _question(reply)
-    if (m.get("pending") or {}).get("kind") == "question":
-        m["pending"] = None   # a question is only unfinished until her next reply
+    if (m.get("pending") or {}).get("kind") in ("question", "retry"):
+        m["pending"] = None   # a question (and a retry offered) is only unfinished until her next reply
+    if any(c.get("tool") in ("hold_venue", "book_venue") and c.get("code") == "not_sent" for c in calls) and not made:
+        # Sasha 437 · a booking request went unsent THIS turn: her "try again?" is what a yes answers — the SAME request, resent
+        # (agapi/pending reads whether it still can: booking_request.pending; else it is her question, as before). Found by the
+        # sandbox proof (2 Dec 13:25): the bare yes reached the model as an open question, it called no tool, and nothing was resent.
+        m["pending"] = {"kind": "retry", "tool": "book_venue", **({"asked": masked(q)} if q else {}), "at": NOW().isoformat()}
+        return m
     if q and not made:
         m["pending"] = {"kind": "question", "asked": masked(q), "at": NOW().isoformat()}   # her latest question is what's pending
     return m

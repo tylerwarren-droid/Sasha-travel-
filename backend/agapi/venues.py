@@ -826,7 +826,7 @@ async def hold_venue(ctx, a: dict) -> dict:
         return again
     held = _HELD.get(ctx.account)
     if held and held.get("rung") == "platform_choice" and \
-            ((a.get("place_id") and a.get("place_id") == held.get("place_id")) or _base(a.get("name") or "") == _base(held.get("venue") or "")):
+            _is_held(ctx, a, held):
         # Sasha 328 · the walk's question about THIS booking is open: their words answer it — else it stands, asked once (never a new hold)
         got = await platform_answer(ctx, ctx.user_said)
         if got is not None:
@@ -837,7 +837,7 @@ async def hold_venue(ctx, a: dict) -> dict:
     if held and held.get("out") and held["at"] < ctx.started and not stale(held["at"]) \
             and (not a.get("route") or a.get("route") == held.get("rung") or held.get("rung") == "agapi") \
             and str(held.get("when") or "")[:16] == _slot_key(ctx, a) and int(held.get("party") or 0) == int(a.get("party") or 0) \
-            and ((a.get("place_id") and a.get("place_id") == held.get("place_id")) or _base(a.get("name") or "") == _base(held.get("venue") or "")) \
+            and _is_held(ctx, a, held) \
             and _link_of(ctx, a) in (None, held.get("link_handed")):   # Sasha 270 · a NEW link they hand over is a new booking route
         card = card_of(ctx.account, a.get("place_id") or held.get("place_id"), a.get("name"))
         # Sasha 258 · found by the scoreboard (item 15, Taverna Correo): on "Yes, send it." she re-held instead of booking; an AgAPI
@@ -989,10 +989,25 @@ async def _retry(ctx, a: dict, held: Optional[dict]) -> Optional[dict]:
     return _with_card(card_of(ctx.account, held.get("place_id"), _API().plain_venue(held["venue"])), await _send_instructed(ctx, held))
 
 
+def _is_held(ctx, a: dict, held: dict) -> bool:
+    """Sasha 437 · DOES THIS CALL NAME THE HELD BOOKING? ONE identity: the place's id (AgAPI's / Google's place_id, the one the held
+    booking was prepared for) — never a comparison of names. The held venue is AgAPI's name ("Taverna Correo · Demo"); the model's call
+    says the place as the person or the card did ("Taverna Correo"). A call's place: its place_id, else the ONE card its name resolves to
+    on their screen (card_of: this request's cards, exactly one) — then the ids decide. A call naming no place at all names the held one.
+    With no id to compare, only the held booking's own name (AgAPI's, repeated back) is it; any other name is a new request (the safe
+    side: nothing resent)."""
+    if not a.get("place_id") and not a.get("name"):
+        return True
+    pid = a.get("place_id") or (card_of(ctx.account, None, a.get("name")) or {}).get("place_id")
+    if pid and held.get("place_id"):
+        return pid == held["place_id"]   # both places known: the id decides, whatever either is called
+    # no id to compare (no card for that name, or AgAPI's read carried none): only the held booking's OWN name — AgAPI's, repeated back
+    return not a.get("place_id") and _base(a.get("name") or "") == _base(held.get("venue") or "")
+
+
 def _same_booking(ctx, a: dict, held: dict) -> bool:
-    """The model's call names this held booking (or none), and THIS turn's own words name no term other than the request's."""
-    if (a.get("place_id") and held.get("place_id") and a["place_id"] != held["place_id"]) or \
-            (a.get("name") and not a.get("place_id") and _base(a["name"]) != _base(held.get("venue") or "")):
+    """The model's call names this held booking (_is_held), and THIS turn's own words name no term other than the request's."""
+    if not _is_held(ctx, a, held):
         return False
     terms = held["request"]["terms"]
     now = _terms_in(str(getattr(ctx, "user_said", "") or ""), ctx, a) if a.get("name") or a.get("place_id") else {}

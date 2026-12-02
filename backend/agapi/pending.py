@@ -8,6 +8,8 @@ The record is the conversation's (s2_memory `pending`, Sasha 349's one record), 
   yes      a read-back waiting for their yes — scope trip (hold_booking) or venue (kind "hold", hold_venue)
   pick     a new pick that waits for "keep or switch?" — an earlier choice of that flight is waiting for payment
   question her latest question (a "yes" answers IT, never an older read-back)
+  retry    a booking request that went unsent in her latest turn (Sasha 437): a yes resends THE SAME request while booking_request
+           says it still can (its instruction stands); after that it is her question
 … each checked against what's live (a read-back still in its 15 minutes, the pick's payment still open). And, read from the basket itself,
 a payment under way (never copied into the record).
 
@@ -72,6 +74,13 @@ async def now(account: str) -> Dict[str, Any]:
         h = VN._HELD.get(account) or {}
         if h and MEM._hold_live(account, p):
             cur = {"kind": "yes", "scope": "venue", "what": p.get("what"), "venue": h.get("venue"), "at": p.get("at")}
+    elif p.get("kind") == "retry":   # Sasha 437 · the turn's booking request went unsent: a yes resends it while it still can
+        from agapi import booking_request as BRQ, venues as VN
+        h = VN._HELD.get(account)
+        if BRQ.pending(h):
+            cur = {"kind": "yes", "scope": "venue", "what": h.get("venue"), "venue": h.get("venue"), "at": p.get("at")}
+        elif p.get("asked"):
+            cur = {"kind": "question", "asked": p["asked"], "at": p.get("at")}   # it can't go again: her question, as ever
     elif p.get("kind") == "pick":
         pk = ((m.get("kinds") or {}).get(PICK_KIND)) or {}
         if pk and _fresh(pk.get("at"), PICK_FOR_S):

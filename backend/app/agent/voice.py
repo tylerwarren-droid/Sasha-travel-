@@ -1052,7 +1052,9 @@ def phone_line(sent: bool, out: str) -> str:
 
 #: Sasha 302 · the tools whose `say` is said BY CODE, word for word, and the turn ends on it (found live on 301: the phone paraphrased
 #: the fine print in markdown — "**Taberna Las Sobrinas:**" on screen). Their words are built from the itinerary's rows and his Keep.
-SAID_AS_GIVEN = ("booking_fine_print", "keep_note")
+#: P121 · plan_trip too: every answer (a plan, a question, a refusal with its next step) is its own `say` — found live (P119): after
+#: "isn't switched on yet" the model offered places nobody measured and called get_total / get_trip.
+SAID_AS_GIVEN = ("booking_fine_print", "keep_note", "plan_trip")
 
 
 def fine_print_line(tool: str, r: dict) -> str:

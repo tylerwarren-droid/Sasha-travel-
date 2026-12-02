@@ -848,7 +848,7 @@ The group's master list as a CARD: each person's status (planned / needs vault /
 
 ### `plan_trip`
 
-A general trip request — 'cheapest five-star vacation in Asia in December', 'best hotel + flight anywhere right now', 'biggest discount anywhere', 'cheapest vacation in South America now'. Pass THEIR words; AgAPI resolves them. Never ask about stars or cabin (five-star and business come from their profile). Never guess an origin. Say `say` as given; if it has `itineraries`, every price is in them exactly as written — never add, round or estimate one.
+A general trip request — 'cheapest five-star vacation in Asia in December', 'best hotel + flight anywhere right now', 'biggest discount anywhere', 'cheapest vacation in South America now'. Pass THEIR words; AgAPI resolves them. Never ask about stars or cabin (five-star and business come from their profile). Never guess an origin. Say `say` as given; if it has `itineraries`, every price is in them exactly as written — never add, round or estimate one. Its answer is said for you and ends your turn: add nothing after it.
 
 **Errors:** `not_built`, `refused`, `missing_input`, `internal`
 

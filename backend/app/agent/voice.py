@@ -414,6 +414,7 @@ SHOWS = {
 SAYS = ("group_person_add", "group_confirm", "group_open", "prepare_trip", "check_offer", "save_travellers", "get_activity", "keep_list", "keep_use", "note_not_yet", "note_rental",
         "remember_name", "save_contact", "file_confirmation", "time_between", "add_to_trip", "save_for_later",   # Sasha 253 · said, no card
         "call_again",   # Sasha 269 · the act's own `say`
+        "plan_trip",   # T-1 · the trip planner: AgAPI's read-back and itineraries, said
         "booking_outcomes", "start_count",   # Sasha 324 · the founder's count, said (its `say`), no card
         "remove_saved_card",   # Sasha 327
         "group_upload", "group_limits", "group_plan", "group_invite_vault",

@@ -821,6 +821,10 @@ async def hold_venue(ctx, a: dict) -> dict:
     a = day_of_words(ctx, a)   # Sasha 397 · the day is THEIR words' (the one reader), never the model's when they named one
     GW = _API()
     held = _HELD.get(ctx.account)
+    again = await _retry(ctx, a, held)   # Sasha 436 · an unsent request: resent as it was — before anything reads a term
+    if again is not None:
+        return again
+    held = _HELD.get(ctx.account)
     if held and held.get("rung") == "platform_choice" and \
             ((a.get("place_id") and a.get("place_id") == held.get("place_id")) or _base(a.get("name") or "") == _base(held.get("venue") or "")):
         # Sasha 328 · the walk's question about THIS booking is open: their words answer it — else it stands, asked once (never a new hold)
@@ -941,8 +945,12 @@ def said_terms(ctx, a: dict) -> Dict[str, Any]:
     """Sasha 381 · the booking's terms THE PERSON SAID — Sasha 392: THIS request's words (_words_of), each read by
     agapi.said and matching the booking (a detail that can't be read plainly is not said). Reads only; WHICH terms are required is
     AgAPI's (term_not_given). A stay's time is its check-in, not theirs."""
+    return _terms_in(_words_of(ctx), ctx, a)
+
+
+def _terms_in(words: str, ctx, a: dict) -> Dict[str, Any]:
+    """The booking terms (a's) that `words` say — the one reading for said_terms (THIS request) and _retry (THIS turn alone)."""
     from agapi import said as SD
-    words = _words_of(ctx)
     out: Dict[str, Any] = {}
     try:
         d = date.fromisoformat(str(a.get("day") or ""))
@@ -962,6 +970,33 @@ def said_terms(ctx, a: dict) -> Dict[str, Any]:
     if n >= 1 and SD.people(words, n):
         out["party"] = n
     return out
+
+
+async def _retry(ctx, a: dict, held: Optional[dict]) -> Optional[dict]:
+    """Sasha 436 · THE RETRY RESENDS THE REQUEST: a held booking whose request went unsent (booking_request) is resent as it was built —
+    the same body, the same Idempotency-Key; no term read again, nothing prepared or mandated again. Not a retry (another venue, a term
+    THIS turn's words name differently, the instruction expired): the unsent booking is dropped, and their request — never acted on, so
+    still open (Sasha 392) — goes on with THIS turn's words in it. None: nothing pending — the caller goes on as before."""
+    from agapi import booking_request as BRQ
+    if not held or not (held.get("request") or {}).get("unsent"):
+        return None
+    if not BRQ.pending(held) or not _same_booking(ctx, a, held):
+        log.info("[venues] %s: not a retry of the unsent booking — prepared again from their request", held.get("venue"))
+        _HELD.pop(ctx.account, None)
+        return None
+    log.info("[venues] %s: their retry — the SAME request again (%s before)", held.get("venue"), held["request"]["unsent"])
+    _HELD.pop(ctx.account, None)   # sent from here: _settle puts it back only if it goes unsent again
+    return _with_card(card_of(ctx.account, held.get("place_id"), _API().plain_venue(held["venue"])), await _send_instructed(ctx, held))
+
+
+def _same_booking(ctx, a: dict, held: dict) -> bool:
+    """The model's call names this held booking (or none), and THIS turn's own words name no term other than the request's."""
+    if (a.get("place_id") and held.get("place_id") and a["place_id"] != held["place_id"]) or \
+            (a.get("name") and not a.get("place_id") and _base(a["name"]) != _base(held.get("venue") or "")):
+        return False
+    terms = held["request"]["terms"]
+    now = _terms_in(str(getattr(ctx, "user_said", "") or ""), ctx, a) if a.get("name") or a.get("place_id") else {}
+    return all(str(v) == str(terms.get(k)) for k, v in now.items() if not (k == "time" and _nights(ctx, a)))
 
 
 async def _terms_asked(ctx, a: dict) -> Optional[dict]:
@@ -1850,10 +1885,7 @@ async def _act(ctx, rung: str, p: dict, rd: dict, res: dict, extra: Optional[dic
     {prepared_id, mandate_id}, in this turn, ONCE (claimed on the conversation and the booking's terms). Said in ONE line: AgAPI's
     instructed.say ("Booking now: <venue>, <N> people, <date> at <time>.") then the outcome. No read-back card, no tap. Every venue act
     comes here: Kanoe's form / email / WhatsApp, the call, the platform's Book."""
-    import hashlib as _h
-    from agapi.v0 import ToolError, claim
     GW = _API()
-    venue = GW.plain_venue(rd["venue"])
     held = {"rung": rung, "id": p["prepared_id"], "at": _CLOCK.real_now(timezone.utc), "venue": rd["venue"],
             "summary": GW.summary(res), "place_id": rd.get("place_id"), "country": rd.get("country") or (res.get("where") or {}).get("country"),
             "when": res["when"].get("at") or "", "party": res["how_many"]["count"], "sector": (res.get("what") or {}).get("category"),
@@ -1861,26 +1893,38 @@ async def _act(ctx, rung: str, p: dict, rd: dict, res: dict, extra: Optional[dic
     asked = await _instruction(ctx, held)
     if asked is not None:   # a term AgAPI says they didn't give → asked (only it); or the instruction wasn't taken → said, nothing sent
         return asked
-    words = str(getattr(ctx, "user_said", "") or "")
+    held["consent"] = {"kind": "instruction", "said": str(getattr(ctx, "user_said", "") or "")[:300]}
+    if d is not None:
+        held["decision"] = d   # Sasha 436 · its rules and take-over, for a resend of THIS request (the decision isn't read again)
+    return await _send_instructed(ctx, held)
+
+
+async def _send_instructed(ctx, held: dict) -> dict:
+    """Sasha 436 · THE instructed booking's ONE send — first time and every resend of the SAME request (booking_request): claimed once per
+    attempt on its terms, then _finish. Nothing here reads a term: the held booking is the request as it was built."""
+    import hashlib as _h
+    from agapi.v0 import ToolError, claim
+    venue = _API().plain_venue(held["venue"])
+    words = str((held.get("consent") or {}).get("said") or "")
     was = (ctx.idem, getattr(ctx, "act_name", None))
     # ONE booking, acted on ONCE in a conversation: its terms (the venue, the slot, the people) are the key — a later turn that holds the
-    # same booking again (the same words resent, "did you book it?") never sends a second time; it's "already sent", with its status
-    ctx.idem = "booking:" + _h.sha256(f"{ctx.account}|{getattr(ctx, 'session', '') or ''}|{_base(rd['venue'])}|{held['when']}|"
+    # same booking again (the same words resent, "did you book it?") never sends a second time; it's "already sent", with its status.
+    # A send that reached nothing releases it (v0's dispatcher: a ToolError before anything was sent), so the SAME request may go again.
+    ctx.idem = "booking:" + _h.sha256(f"{ctx.account}|{getattr(ctx, 'session', '') or ''}|{_base(held['venue'])}|{held['when']}|"
                                       f"{held['party']}".encode()).hexdigest()
     ctx.act_name = None   # claimed once before anything is sent (never the card's yes rule: there is no card)
     try:
-        await claim(ctx)
-        request_closed(ctx.account)   # Sasha 392 · this request is an act now: the next booking message is a new request
+        await claim(ctx)   # Sasha 436 · THIS request's words close when it settles (_settle), never before its send
     except ToolError as e:
         log.info("[venues] %s: the same instruction again (%s) — never a second send", venue, e.code)
         return await _tap_refused(ctx, held, "approval_consumed", {}, venue)
     finally:
         ctx.idem, ctx.act_name = was
-    held["consent"] = {"kind": "instruction", "said": words[:300]}
     out = await _finish(ctx, held, {"how": "instruction", "said": words[:300]}, claimed=True)
-    out.setdefault("route", rung)
+    out.setdefault("route", held["rung"])
     if out.get("status") in ("confirmed", "requested", "calling"):   # Tyler's ONE line: said by code, word for word (voice.yes_line)
         out["acted"] = True
+    d = held.get("decision")
     if d is not None:   # R11 · every answer carries the rules and the take-over (data on the answer; her line is Tyler's)
         out.update(rules=_rules(d), takeover=d["takeover"])
     return out
@@ -1973,6 +2017,9 @@ async def book_venue(ctx, a: dict) -> dict:
                                    "screen; ask them which (never choose for them), then call book_venue with their answer this turn")
     if q and q.get("rung") == "alternatives":   # Sasha 384 · CR 203 · their words naming ONE of AgAPI's options: that one, booked
         return await alternative_answer(ctx, None, words=getattr(ctx, "user_said", None) or ((a.get("approval") or {}).get("said")))
+    again = await _retry(ctx, {}, q)   # Sasha 436 · an unsent request: its instruction was the approval — resent as it was
+    if again is not None:
+        return again
     said = ((a.get("approval") or {}).get("said")) or ""
     if not yes_to_book(said):
         raise _err("no_explicit_yes", "booking needs the person's explicit yes in this turn — ask them, then call book_venue")
@@ -2010,7 +2057,9 @@ async def _finish(ctx, held: dict, how: Optional[dict] = None, claimed: bool = F
         out = await _book_inner(ctx, held, how, venue, rung)
     except Exception as e:
         OC.booked_later(ctx.account, held, venue, area_of(card) if card else None, error=str(getattr(e, "message", "") or type(e).__name__))
+        _settle(ctx.account, held)   # Sasha 436 · an unsent request stays with its owner; anything else settles
         raise
+    _settle(ctx.account, held)
     if out.get("status") != "waiting_for_their_tap":   # Sasha 254 · nothing has gone yet: recorded when it does
         OC.booked_later(ctx.account, held, venue, area_of(card) if card else None, result=out)
     if out.get("status") == "confirmed" and out.get("line"):   # Sasha 279 · C: a completed booking — the closing line, once, in the
@@ -2022,6 +2071,18 @@ async def _finish(ctx, held: dict, how: Optional[dict] = None, claimed: bool = F
         if done.get("text"):
             out = {**out, "line": f"{out['line']} {done['text']}", "emailed": done.get("emailed")}
     return _with_card(card, out)
+
+
+def _settle(account: str, held: dict) -> None:
+    """Sasha 436 · THE ONE CLOSE of an instructed booking, once its send's outcome is known (booking_request): a request AgAPI acted on
+    nothing for, whose instruction still stands, goes BACK to the held booking — the retry resends it as it was; every other outcome
+    settles it, and THIS request's words close (Sasha 392: the next booking message is a new request)."""
+    from agapi import booking_request as BRQ
+    if BRQ.pending(held):
+        _HELD[account] = held
+        return
+    if held.get("mandate_id"):
+        request_closed(account)
 
 
 async def _book_inner(ctx, held: dict, how: dict, venue: str, rung: str) -> dict:
@@ -2340,8 +2401,13 @@ async def _not_sent(ctx, held: dict, err: dict, venue: str) -> dict:
     """Sasha 381 · the instructed submit didn't go. Outside the instruction (CR 196: AgAPI's reasons — another booking, party or time;
     already used): the booking has terms the person never gave, so AgAPI's read-back keeps its OWN yes — shown with the reason said,
     nothing sent until they say yes to THESE terms (book_venue → VS.submit, their tap / reply). An approval refused → _tap_refused."""
-    from agapi import venue_submit as VS
+    from agapi import booking_request as BRQ, venue_submit as VS
     from app.agent import voice as V
+    if held.get("request") and BRQ.unsent(err):   # Sasha 436 · AgAPI acted on nothing: THIS request is kept, to be resent as it was
+        held["request"]["unsent"] = str(err.get("code"))
+        log.warning("[venues] %s: the booking request wasn't sent (%s) — kept for their retry, unchanged", venue, err.get("code"))
+        raise _err("not_sent", f"Nothing reached {venue}, so nothing is booked yet. The booking is kept exactly as they gave it: when they "
+                               "ask to try again, call hold_venue for it and the SAME request goes again — never ask its terms again.")
     if err.get("code") == "outside_instruction" and err.get("read_back_id") and err.get("lines"):
         held = {**{k: v for k, v in held.items() if k != "mandate_id"}, "read_back_id": err["read_back_id"], "sha": err["sha256"],
                 "lines": list(err["lines"]), "at": _CLOCK.real_now(timezone.utc)}   # their yes, in a LATER turn, sends exactly these lines

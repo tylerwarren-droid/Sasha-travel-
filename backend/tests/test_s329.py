@@ -352,7 +352,8 @@ class TheWholeClass(unittest.TestCase):
         self.assertNotIn("answers", inspect.getsource(VS.prepare).split('"""')[-1])   # its body (the docstring may say why)
         self.assertNotIn("VS.prepare(", inspect.getsource(VN.platform_answer))
         self.assertIn('"choices": choices}', inspect.getsource(VN.platform_answer))   # Sasha 381 · their answer, on the SAME prepared booking
-        self.assertIn('{"choices": dict(held["choices"])}', inspect.getsource(VS.submit_instructed))   # … sent with its instruction (CR 196)
+        from agapi import booking_request as BRQ   # Sasha 436 · the instructed submit's ONE builder
+        self.assertIn('{"choices": dict(held["choices"])}', inspect.getsource(BRQ.body_of))   # … sent with its instruction (CR 196)
         for f, s in self._py():
             self.assertNotRegex(s, r"prepare\([^)]*answers\s*=", str(f))
 

@@ -957,12 +957,14 @@ async def submit_instructed(account: str, held: dict, said: str) -> Dict[str, An
     + the person's choices)} — AgAPI approves it BY the instruction when the prepared booking says exactly its terms, and acts at once
     (instructed.say: "Booking now: …"). Outside the instruction (another booking, party or time; already used) → nothing sent, each reason
     as AgAPI gives it. → {ok, status, instructed, …} | {ok: False, error: {code, message, outside?}}"""
-    pid, uid = held["prepared_id"], held.get("end_user") or await end_user(account)
+    from agapi import agapi_route as AR, booking_request as BRQ
+    uid = held.get("end_user") or await end_user(account)
     if not uid:
         return {"ok": False, "error": {"code": "no_end_user", "message": "the venue booking service doesn't know this person yet"}}
-    route = {"route": "call"} if held.get("rung") == "agapi_call" else {}
-    picked = {"choices": dict(held["choices"])} if held.get("choices") else {}   # Sasha 329 · CR 161 · the person's answer, on THIS booking
-    r = await _call(account, OP.VENUE_SUBMIT_BOOKING, {"end_user": uid, "prepared_id": pid, "mandate_id": held["mandate_id"], **route, **picked})
+    # Sasha 436 · THE REQUEST, built once (booking_request.request): its body and its Idempotency-Key — a resend is these bytes again
+    req = BRQ.request(held, uid)
+    with AR.act_key(req["idempotency_key"]):
+        r = await _call(account, OP.VENUE_SUBMIT_BOOKING, dict(req["body"]))
     if not r.get("ok"):
         e = r.get("error") or {}
         outside = ((e.get("details") or {}).get("mandate") or {}).get("outside")

@@ -1744,6 +1744,11 @@ async def _restore_outcomes() -> None:
         log.info("[outcomes] %d account(s) with open outcomes restored", n)
     except Exception as e:
         log.warning("[outcomes] restore failed: %s", type(e).__name__)
+    try:   # T-5 · the trip planner's answers still being read, back into their sweep
+        from agapi import trip_planner as TP
+        log.info("[trip_planner] %d account(s) with answers waiting restored", await TP.restore())
+    except Exception as e:
+        log.warning("[trip_planner] restore failed: %s", type(e).__name__)
 
 
 @router.on_event("startup")

@@ -95,11 +95,18 @@ class Base(unittest.TestCase):
         async def client_for(family, account=None, *a, **k):
             return "https://agapi.test", "agp_test_key"
         _Net.sent, _Net.answers = [], []
-        built = {**KC.RULES["trips.best"], "built_in": None}   # T-2(b)–T-4 shipped, as far as the builder is concerned
+        self.told = []
+
+        async def tell(account, text, **kw):
+            self.told.append((account, text, kw))
+            return {"to": "s2"}
+        from booking_signer import channel as CH
+        TP._WAITING.clear()
+        self.addCleanup(TP._WAITING.clear)
         for q in (mock.patch.object(MEM, "_run", lambda: object()), mock.patch.object(MEM, "_db_load", load),
                   mock.patch.object(MEM, "_db_save", save), mock.patch.object(MEM, "_load", lambda a: load(None, a)),
                   mock.patch.object(VS, "end_user", end_user), mock.patch.object(AR, "client_for", client_for),
-                  mock.patch("httpx.AsyncClient", _Net), mock.patch.dict(KC.RULES, {"trips.best": built})):
+                  mock.patch("httpx.AsyncClient", _Net), mock.patch.object(CH, "tell", tell), mock.patch.object(TP, "start", lambda: None)):
             q.start()
             self.addCleanup(q.stop)
         self.MEM = MEM
@@ -279,22 +286,24 @@ class Itineraries(Base):
         self.assertEqual(len(out["itineraries"]), 1)
 
 
-class TodayNothingIsSent(unittest.TestCase):
-    def test_while_trips_best_is_unbuilt_nothing_is_sent_and_she_says_so(self):
-        self.assertTrue(KC.RULES["trips.best"]["built_in"], "trips.best is published, not built (T-2(b)–T-4)")
+UNKNOWN_OP = (404, {"ok": False, "error": {"code": "unknown_operation", "message": "trips.best isn't served here", "retryable": False}})
 
-        async def end_user(account, *a, **k):
-            return EU
 
-        async def client_for(family, account=None, *a, **k):
-            return "https://agapi.test", "agp_test_key"
-        _Net.sent = []
-        with mock.patch.object(VS, "end_user", end_user), mock.patch.object(AR, "client_for", client_for), \
-                mock.patch("httpx.AsyncClient", _Net):
-            ctx = API.Ctx(account=ACCT, mode="test", user_said="x", session="t1", surface="s2")
-            out = run(API.call(ctx, "plan_trip", {"origin": "MAD", "when": "December", "goal": "cheapest"}))["result"]
-        self.assertEqual(out["status"], "not_built")
-        self.assertEqual(_Net.sent, [])
+class TripsBestIsBuilt(Base):
+    """CR #221 (1.137.0): trips.best and trips.answer are built — the contract no longer refuses them before the wire. A service still
+    on an older release answers unknown_operation itself: said as not built, the request noted, nothing guessed."""
+
+    def test_both_ops_are_built_in_the_contract(self):
+        self.assertIsNone(KC.RULES["trips.best"]["built_in"])
+        self.assertIsNone(KC.RULES["trips.answer"]["built_in"])
+
+    def test_a_service_without_it_is_said_as_not_built(self):
+        ctx = API.Ctx(account=ACCT, mode="test", user_said="x", session="t1", surface="s2")
+        _Net.answers = [UNKNOWN_OP]
+        out = run(API.call(ctx, "plan_trip", {"origin": "MAD", "when": "December", "goal": "cheapest"}))["result"]
+        self.assertEqual((out["status"], out["say"]), ("not_built", TP.NOT_BUILT))
+        self.assertEqual(len(_Net.sent), 1)
+        self.assertNotIn(ACCT, TP._WAITING)
 
 
 class Ratchet(unittest.TestCase):
@@ -370,7 +379,7 @@ class NothingAfterTheRefusal(unittest.TestCase):
 
         async def client_for(family, account=None, *a, **k):
             return "https://agapi.test", "agp_test_key"
-        _Net.sent = []
+        _Net.sent, _Net.answers = [], [UNKNOWN_OP]
         with mock.patch.object(LLM, "client", types.SimpleNamespace(messages=Msgs())), mock.patch.object(API, "call", call), \
                 mock.patch.object(VS, "end_user", end_user), mock.patch.object(AR, "client_for", client_for), \
                 mock.patch("httpx.AsyncClient", _Net):
@@ -392,7 +401,7 @@ class NothingAfterTheRefusal(unittest.TestCase):
         self.assertIn("noted", TP.NOT_BUILT)                               # the refusal's stated next step
         self.assertIsNone(self.PLACES.search(said), f"{surface}: a place named after not_built: {said!r}")
         self.assertIsNone(self.PLACES.search(str(done.get("text") or "")), surface)
-        self.assertEqual(_Net.sent, [], "trips.best is unbuilt: nothing on the wire")
+        self.assertEqual([x["url"].rsplit("/", 1)[-1] for x in _Net.sent], ["trips.best"], "one request; nothing after it")
 
     def test_s2(self):
         self.check("s2")
@@ -410,3 +419,94 @@ class NothingAfterTheRefusal(unittest.TestCase):
         self.assertIn("plan_trip", V.SAID_AS_GIVEN)
         for out in ({"status": "not_built", "say": TP.NOT_BUILT}, {"status": "ask", "ask": TP.ASK["origin"], "say": TP.ASK["origin"]}):
             self.assertEqual(V.fine_print_line("plan_trip", {"ok": True, "result": out}), out["say"])
+
+
+class TheAnswerComesLater(Base):
+    """T-5 (CR #221, 1.137.0): AgAPI still reading (checking / nothing_read_yet) → the act WRITTEN DOWN first ({act_id, end_user} in the
+    account's memory — a watcher held only in memory dies with a deploy, Sasha 183), then trips.answer read on an interval until ready
+    or refused, and the answer said on the person's door through the ONE outcome send (channel.tell). trips.best is never called again
+    for the result (the same key only replays it), and no time is promised by Sasha."""
+
+    def plan(self, *answers):
+        _Net.answers = list(answers)
+        ctx = API.Ctx(account=ACCT, mode="test", user_said="x", session="t1", surface="s2")
+        return run(API.call(ctx, "plan_trip", {"origin": "Madrid", "region": "Asia", "when": "December", "goal": "cheapest"}))["result"]
+
+    def ops(self):
+        return [x["url"].rsplit("/", 1)[-1] for x in _Net.sent]
+
+    def test_checking_is_written_down_before_it_is_said(self):
+        out = self.plan(ok(CHECKING))
+        self.assertEqual(out["status"], "checking")
+        self.assertEqual(TP._WAITING[ACCT]["act_t1"]["end_user"], EU)
+        self.assertEqual(self.rec[ACCT]["kinds"][TP.WAITING]["act_t1"]["end_user"], EU)   # kept, so a deploy can't lose it
+        self.assertNotRegex(out["say"].replace(CHECKING["say"], ""), r"\b\d+\s*(minutes?|hours?|min)\b")   # no time of Sasha's own
+
+    def test_nothing_read_yet_waits_too(self):
+        self.plan(ok({**CHECKING, "status": "nothing_read_yet", "say": "Nothing is read yet."}))
+        self.assertIn("act_t1", TP._WAITING[ACCT])
+
+    def test_ready_in_the_turn_waits_for_nothing(self):
+        out = self.plan(ok(READY))
+        self.assertNotIn(ACCT, TP._WAITING)
+        self.assertEqual(out["say"], TP.answer_words(READY))
+
+    def test_the_answer_is_read_with_trips_answer_and_said_on_their_door(self):
+        self.plan(ok(CHECKING))
+        _Net.sent, _Net.answers = [], [ok({**CHECKING}), ok(READY)]
+        self.assertEqual(run(TP.check_once(ACCT, "act_t1")), "waiting")        # still checking: nothing said
+        self.assertEqual(self.told, [])
+        self.assertEqual(run(TP.check_once(ACCT, "act_t1")), "told")
+        self.assertEqual(self.ops(), ["trips.answer", "trips.answer"])          # never trips.best again for the result
+        self.assertEqual(_Net.sent[0]["body"], {"act_id": "act_t1", "end_user": EU})
+        self.assertNotIn("idempotency-key", {k.lower() for k in _Net.sent[0]["headers"]})   # a read: no key
+        account, text, kw = self.told[0]
+        self.assertEqual((account, text), (ACCT, TP.answer_words(READY)))
+        for line in TP.itinerary_lines(READY["itineraries"]):
+            self.assertIn(line, text)
+        self.assertEqual(kw.get("news_key"), "trip_answer:act_t1")              # kept for their return when nobody is on S2
+        self.assertNotIn(ACCT, TP._WAITING)
+        self.assertNotIn(TP.WAITING, self.rec[ACCT].get("kinds") or {})          # the wait is over, durably
+
+    def test_a_refusal_later_asks_again_once_through_the_one_pending_record(self):
+        self.plan(ok(CHECKING))
+        refused = {**CHECKING, "status": "refused", "say": "", "refusal": {"rule": "origin_not_found", "said": "Gotham"}}
+        _Net.answers = [ok(refused)]
+        run(TP.check_once(ACCT, "act_t1"))
+        self.assertEqual(self.told[0][1], TP.AGAIN["origin"].format(said="Gotham"))
+        self.assertEqual(self.rec[ACCT]["pending"]["for"], "plan_trip:origin_not_found")
+        self.assertNotIn(ACCT, TP._WAITING)
+
+    def test_a_retryable_failure_waits_and_any_other_is_said(self):
+        self.plan(ok(CHECKING))
+        busy = (503, {"ok": False, "error": {"code": "upstream_unreachable", "message": "x", "retryable": True}})
+        _Net.answers = [busy]
+        self.assertEqual(run(TP.check_once(ACCT, "act_t1")), "waiting")
+        self.assertEqual(self.told, [])
+        gone = (404, {"ok": False, "error": {"code": "not_found", "message": "x", "retryable": False, "details": {"rule": "unknown_act"}}})
+        _Net.answers = [gone]
+        self.assertEqual(run(TP.check_once(ACCT, "act_t1")), "told")
+        self.assertEqual(self.told[0][1], TP.LOST)
+
+    def test_a_deploy_does_not_lose_it(self):
+        self.plan(ok(CHECKING))
+        kept = self.rec[ACCT]["kinds"][TP.WAITING]
+        TP._WAITING.clear()
+
+        async def accounts_with(name):
+            return [(ACCT, kept)] if name == TP.WAITING else []
+        with mock.patch.object(self.MEM, "accounts_with", accounts_with):
+            self.assertEqual(run(TP.restore()), 1)
+        self.assertEqual(TP._WAITING[ACCT]["act_t1"]["end_user"], EU)
+
+    def test_the_same_request_again_is_one_wait(self):
+        self.plan(ok(CHECKING))
+        self.plan(ok(CHECKING))
+        self.assertEqual(list(TP._WAITING[ACCT]), ["act_t1"])
+
+
+class ReadBackPlaces(unittest.TestCase):
+    def test_places_to_check_only_when_there_are_some(self):
+        self.assertIn("(8 places to check)", TP.read_back(RESOLVED))
+        self.assertIn("(1 place to check)", TP.read_back({**RESOLVED, "candidates": 1}))
+        self.assertNotIn("to check", TP.read_back({**RESOLVED, "candidates": 0}))

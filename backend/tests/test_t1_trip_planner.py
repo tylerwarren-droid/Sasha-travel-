@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import inspect
 import json
 import pathlib
 import re
@@ -325,3 +326,87 @@ class Ratchet(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NothingAfterTheRefusal(unittest.TestCase):
+    """P121 · found live (P119, a scratch guest on S2 and WhatsApp): after plan_trip's not_built she offered places nobody measured
+    ("Bangkok, Tokyo or Bali … popular in March") and called get_total / get_trip. Root: plan_trip's answer is said BY CODE
+    (voice.SAID_AS_GIVEN) and the turn ends on it, and the refusal carries its own next step (noted for the team) — so the model has
+    no step left to fill. Here the scripted model WOULD name places and call get_total / get_trip if it were given another step."""
+
+    GUARD_READS = ("get_status", "get_total", "get_trip")
+    PLACES = re.compile(r"\b(Bangkok|Tokyo|Bali|Phuket|Hanoi|Seoul|Singapore|Kyoto|Maldives)\b", re.I)
+
+    def turn(self, surface):
+        from app.agent import sasha as AG
+        from tests.test_agapi_guards import _Block, _Stream
+        import app.services.llm as LLM
+        import types
+        steps = [types.SimpleNamespace(content=[_Block(type="tool_use", id="t1", name="plan_trip",
+                                                       input={"origin": "Madrid", "region": "Asia", "when": "March", "goal": "cheapest"})]),
+                 types.SimpleNamespace(content=[_Block(type="text", text="Bangkok, Tokyo or Bali are popular in March. "),
+                                                _Block(type="tool_use", id="t2", name="get_total", input={})]),
+                 types.SimpleNamespace(content=[_Block(type="tool_use", id="t3", name="get_trip", input={})]),
+                 types.SimpleNamespace(content=[_Block(type="text", text="Shall I look at Bangkok?")])]
+        model_steps, tools = [], []
+
+        class Msgs:
+            def stream(self, **kw):
+                model_steps.append(1)
+                return _Stream(steps.pop(0))
+
+            async def create(self, **kw):
+                return types.SimpleNamespace(content=[_Block(type="text", text="ok")])
+        real_call = API.call
+
+        async def call(ctx, name, args):
+            tools.append(name)
+            if name == "plan_trip":
+                return await real_call(ctx, name, args)
+            return {"ok": True, "result": {}}
+
+        async def end_user(account, *a, **k):
+            return EU
+
+        async def client_for(family, account=None, *a, **k):
+            return "https://agapi.test", "agp_test_key"
+        _Net.sent = []
+        with mock.patch.object(LLM, "client", types.SimpleNamespace(messages=Msgs())), mock.patch.object(API, "call", call), \
+                mock.patch.object(VS, "end_user", end_user), mock.patch.object(AR, "client_for", client_for), \
+                mock.patch("httpx.AsyncClient", _Net):
+            async def go():
+                return [ev async for ev in AG.turn(ACCT, "Plan me the cheapest trip to Asia in March, flying from Madrid.", [], "t",
+                                                   surface=surface)]
+            evs = run(go())
+        said = " ".join(e.get("text", "") for e in evs if e.get("type") == "say")
+        done = next(e for e in evs if e.get("type") == "done")
+        return said, done, tools, model_steps
+
+    def check(self, surface):
+        said, done, tools, model_steps = self.turn(surface)
+        self.assertEqual(len(model_steps), 1, f"{surface}: the turn ends on plan_trip's line — the model gets no second step")
+        # get_status / get_total / get_trip after it are the reply GUARD's own reads at the end of every turn (sasha._anything_booked,
+        # _basket_amounts), by code — not the model's (P119's "she called get_total / get_trip" was these). The model called nothing more:
+        self.assertEqual([t for t in tools if t not in self.GUARD_READS], ["plan_trip"], surface)
+        self.assertIn(TP.NOT_BUILT, said)
+        self.assertIn("noted", TP.NOT_BUILT)                               # the refusal's stated next step
+        self.assertIsNone(self.PLACES.search(said), f"{surface}: a place named after not_built: {said!r}")
+        self.assertIsNone(self.PLACES.search(str(done.get("text") or "")), surface)
+        self.assertEqual(_Net.sent, [], "trips.best is unbuilt: nothing on the wire")
+
+    def test_s2(self):
+        self.check("s2")
+
+    def test_whatsapp(self):
+        self.check("wa")
+
+    def test_the_reads_after_it_are_the_guards_own(self):
+        from app.agent import sasha as AG
+        self.assertIn('API.call(ctx, "get_status", {})', inspect.getsource(AG._anything_booked))
+        self.assertIn('("get_total", "get_trip")', inspect.getsource(AG._basket_amounts))
+
+    def test_every_plan_trip_answer_is_said_as_given(self):
+        from app.agent import voice as V
+        self.assertIn("plan_trip", V.SAID_AS_GIVEN)
+        for out in ({"status": "not_built", "say": TP.NOT_BUILT}, {"status": "ask", "ask": TP.ASK["origin"], "say": TP.ASK["origin"]}):
+            self.assertEqual(V.fine_print_line("plan_trip", {"ok": True, "result": out}), out["say"])

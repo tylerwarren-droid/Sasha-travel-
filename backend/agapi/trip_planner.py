@@ -47,12 +47,23 @@ AGAIN = {"origin": "I couldn't find “{said}” as a place to fly from. Which c
 FIELD_WORDS = {"destination": "where you'd like to go", "origin": "the airport you'd fly from", "when": "when you'd like to go", "goal": "what to look for"}
 GOAL_WORDS = {"cheapest": "the cheapest", "biggest_discount": "the biggest discount", "best_value": "the best value"}
 REFUNDABLE = {"yes": "free cancellation", "no": "non-refundable", "unknown": "cancellation terms not read"}
+#: P121 · every answer that plans nothing ends on ITS OWN next step, so the model has nothing to fill: plan_trip's `say` is said by
+#: code and the turn ends on it (voice.SAID_AS_GIVEN) — no place she offers, no tool she calls after it (found live, P119: "Bangkok,
+#: Tokyo or Bali … popular in March", then get_total / get_trip). The one table of those words:
+NOT_BUILT = ("The trip planner isn't switched on yet, so nothing was checked. I've noted what you asked for the team; "
+             "once it's on, ask me again and I'll plan it from your words.")
+#: AgAPI's typed refusals at the call carry their OWN next step ("…name a place there and I'll check it live", "Say a month … or
+#: \"now\"", agapi_service/trips.py): said as given, never a second copy of the step here
+CALL_REFUSALS = ("region_not_measured", "date_phrase")
+NOT_SENT = {"no_end_user": "The trip planner doesn't know you yet, so nothing was checked. Ask me again in a minute.",
+            "unreachable": "I couldn't reach the trip planner, so nothing was checked. Ask me again in a minute.",
+            "not_taken": "The trip planner couldn't take that, so nothing was checked."}
 
 _DESCRIPTION = (
     "A general trip request — 'cheapest five-star vacation in Asia in December', 'best hotel + flight anywhere right now', 'biggest "
     "discount anywhere', 'cheapest vacation in South America now'. Pass THEIR words; AgAPI resolves them. Never ask about stars or cabin "
     "(five-star and business come from their profile). Never guess an origin. Say `say` as given; if it has `itineraries`, every price is "
-    "in them exactly as written — never add, round or estimate one.")
+    "in them exactly as written — never add, round or estimate one. Its answer is said for you and ends your turn: add nothing after it.")
 _PROPS = {
     "origin": {"type": "string", "minLength": 2, "maxLength": 80,
                "description": "ONLY if they said where they'd fly from: EXACTLY their words ('Madrid', 'Tokyo', 'MAD') — never converted. Omit otherwise."},
@@ -169,30 +180,31 @@ async def plan_trip(ctx, a: dict) -> dict:
         if await _asked_already(ctx.account, f):   # Q112 · asked once: never a second question, never a guess
             return {"status": "not_planned", "missing": f,
                     "say": f"I can't plan it without {FIELD_WORDS[f]}, and I won't guess it. Tell me whenever you're ready."}
-        return {"status": "ask", "missing": f, "ask": ASK[f], "how": "Ask `ask` word for word, and nothing else."}
+        return {"status": "ask", "missing": f, "ask": ASK[f], "say": ASK[f]}
     eu = await VS.end_user(ctx.account)
     if not eu:
-        return {"status": "not_sent", "say": "The trip planner doesn't know you yet, so nothing was checked — ask me again in a minute."}
+        return {"status": "not_sent", "say": NOT_SENT["no_end_user"]}
     env = await _send(ctx.account, request_of(eu, a))
     if not env.get("ok"):
         r = KC.refusal(env)
         if r.get("code") == ERR.UNKNOWN_OPERATION:
-            return {"status": "not_built", "say": "The trip planner isn't switched on yet, so nothing was checked."}
-        if r.get("rule") in ("region_not_measured", "date_phrase"):   # AgAPI's typed refusals at the call, said as given
+            from agapi import s2_home as _HOME   # the ONE "not yet" writer (s2_not_yet), as note_not_yet uses — so "noted" is true
+            await _HOME.note(ctx.account, "trip planner: " + "; ".join(f"{k} {a[k]}" for k in _PROPS if a.get(k) not in (None, "")))
+            return {"status": "not_built", "noted": True, "say": NOT_BUILT}
+        if r.get("rule") in CALL_REFUSALS:   # AgAPI's typed refusals at the call, said as given (their step is in their words)
             return {"status": "refused", "rule": r["rule"], "say": r["message"],
                     **({"measured_regions": r["details"]["measured_regions"]} if r["details"].get("measured_regions") is not None else {})}
-        return {"status": "not_sent", "code": r.get("code"), "say": "I couldn't reach the trip planner, so nothing was checked."}
+        return {"status": "not_sent", "code": r.get("code"), "say": NOT_SENT["unreachable"]}
     res = env.get("result") or {}
     if res.get("status") == "refused":   # TAAP didn't resolve their words: ask again for THAT one thing, once
         rule, said = (res.get("refusal") or {}).get("rule"), (res.get("refusal") or {}).get("said") or ""
         f = NOT_FOUND.get(rule)
         if not f:
-            return {"status": "not_sent", "say": str(res.get("say") or "The trip planner couldn't take that, so nothing was checked.")}
+            return {"status": "not_sent", "say": str(res.get("say") or NOT_SENT["not_taken"])}
         if await _asked_already(ctx.account, rule):
             return {"status": "not_planned", "missing": rule, "rule": rule,
                     "say": f"I couldn't find “{said}” either, and I won't guess it. Tell me another way whenever you're ready."}
-        return {"status": "ask", "missing": rule, "rule": rule, "ask": AGAIN[f].format(said=said),
-                "how": "Ask `ask` word for word, and nothing else."}
+        return {"status": "ask", "missing": rule, "rule": rule, "ask": AGAIN[f].format(said=said), "say": AGAIN[f].format(said=said)}
     out = {"status": res["status"], "act_id": res["act_id"], "resolved": res["resolved"], "read_back": read_back(res["resolved"]),
            "say": read_back(res["resolved"]) + " " + str(res.get("say") or "").strip()}
     its = res.get("itineraries") or []

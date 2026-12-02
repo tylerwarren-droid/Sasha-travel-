@@ -1,6 +1,6 @@
 {
  "package": "@kanoe/contract / kanoe-contract",
- "version": "1.126.0",
+ "version": "1.131.0",
  "agapi_version": "1.3",
  "agapi_served": [
   "1.3",
@@ -21,6 +21,7 @@
   "spec/ext/operations.ext.json": "fd9e1d81cc153d0a4a7c818ef69c1c9ab34accff0853a6f72514f3cca230e3d7",
   "spec/v1/error-codes.json": "a53800f58ec80c9934e27881b1a88470c87cfeb8cccc58ebb9baf82064e42447",
   "spec/ext/error-codes.ext.json": "1e007897044a1513c3c9584c832790feacaacd78462ddfdc427a50b91b56adcd",
+  "spec/ext/error-rules.json": "42c5058afb6f8926e0704a9e56b6a4c72a7b58fb38d354f6e7fde289b662dfaa",
   "spec/ext/kanoe-sandbox.schema.json": "61a2ea3cb6e9c9140a771af2d361cddd9204984f03a80b7ce87126fe0d84ce86",
   "spec/v1/schemas/approval.schema.json": "fb9ac95b7b5659d3691c403d4352c8c9ff3a941dd193150c3a5de4cc5a84ab16",
   "spec/v1/schemas/common.schema.json": "e1f56551f3719fe24c908d8498f6c4909e70ddcdbb7766133c4923a67be6bb4b",
@@ -34,12 +35,12 @@
   "spec/v1/schemas/tools/tools.schema.json": "e31cf01bf6ebcb36ea9053ab913c1cee83ee0870b9ff15bfb45a027c4a71dd01"
  },
  "files_sha256": {
-  "index.d.ts": "8c09b0343f579babba3fd68113d05109b1fa4b24e26edbd6141e2a5e015a86e9",
-  "index.js": "fa3c697a4f2d8921a9558b4f6bd5fbbf8867f4b59e81fa8dd6cb9c8320e6a2e9",
-  "package.json": "2a125486f77997d89fb43f6fbc5a12cfd6bccfdd395304c05b075fbbefc1bce9",
-  "python/kanoe_contract/__init__.py": "5984bc2b5ecfc21dfd0661b40279d2e186815cc463c0c3135a27f501021d94ed",
+  "index.d.ts": "1242893f07de953806ec7467d78490491c03d18d7cb1de395cacf66b7ee960b7",
+  "index.js": "b57f92e91197ee42356e25538c1405eefc63dbf5a20101ac4ca1a0d912b65f1b",
+  "package.json": "a5d90d99ed736ad6c498d2c67204c74f7f3d51f21d260513b6b9bdf5cf45d6a8",
+  "python/kanoe_contract/__init__.py": "2de4181f416285786e92fb2ad651bcad84076eee83981c398816d581a59526dc",
   "python/kanoe_contract/ratchet.py": "2d5e6a50a1df2856620216b45e7a45a2b999e8fae3272bf989c9e7598d8a958a",
-  "python/pyproject.toml": "2bde0b3a4353684b12ce083e665de25345187dfdc96feb0a6814746526649109",
+  "python/pyproject.toml": "6629f9100187183022c8531ba2101292be853a30eb6b7db3299412ba36e72780",
   "ratchet/ratchet.mjs": "8913bad8a62140fa0e32ba826d97b02503b2cbcfdac4f8b06ee75547210416bf"
  }
 }

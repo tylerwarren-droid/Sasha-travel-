@@ -1,15 +1,16 @@
 """Sasha 436 · THE BOOKING REQUEST HAS ONE OWNER — built once; a retry resends the same request (the same bytes, the same Idempotency-Key)
 and never derives party / day / time again (agapi/booking_request.py).
 
-Replays the sandbox booking of 1 Dec 19:16 (Sasha 434's trace): the instructed venue.submit_booking was refused BEFORE the transport by
-the contract package (approval_required, "not sent" — CR's fix is 1.129.0), and her retry sent approvals.mandate with scope.booking {}
-and asked "for how many, which day, and what time?". Below the builder: the submit goes through the REAL transport (agapi_route.post)
-and the REAL vendored builder (kanoe_contract.build_request) — no fake above it — and what is handed to the builder is recorded.
-Before Sasha 436 the retry turn made a second mandate with scope.booking {} (the request was closed and the held booking popped before
-the send); now it hands the builder the first attempt's bytes and key again, with no second prepare and no second mandate.
+Replays the sandbox booking of 1 Dec 19:16 (Sasha 434's trace): the instructed venue.submit_booking went unsent (approval_required,
+AgAPI acted on nothing), and her retry sent approvals.mandate with scope.booking {} and asked "for how many, which day, and what time?".
+Below the builder: the submit goes through the REAL transport (agapi_route.post) and the REAL vendored builder
+(kanoe_contract.build_request, 1.131.0 since Sasha 437 — it accepts the mandate as the input's mandate_id) — no fake above it. What is
+handed to the builder, and what reaches the wire, is recorded. Since 1.129.0 the builder no longer refuses it, so the first attempt's
+"acted on nothing" is AgAPI's own approval_required answer (_Net.answers); the retry must put the same bytes and the same
+Idempotency-Key on the wire, with no second prepare and no second mandate.
 
-NOT PROVEN HERE (until the sandbox booking runs after 1.129.0 is deployed and re-vendored): that the builder then ACCEPTS the mandate,
-that AgAPI acts once for the key, and the person hearing "Booking now". Today's builder refuses both attempts, as it refused at 19:16.
+NOT PROVEN HERE (until the sandbox booking runs on agapi-sandbox serving 1.131.0): that AgAPI accepts the mandate, acts once for the
+key, and the person hearing "Booking now".
 
     cd backend && python -m unittest tests.test_s436_booking_request_one_owner -v
 """
@@ -34,6 +35,8 @@ REAL_BUILD = KC.build_request
 class _Net:
     """httpx, stubbed: nothing may leave the machine in a unit test. A request that reaches it is recorded and answered as AgAPI would."""
     sent: list = []
+    answers: list = []   # AgAPI's answers, in order; empty → the act is done
+
 
     def __init__(self, *a, **k):
         pass
@@ -46,13 +49,23 @@ class _Net:
 
     async def post(self, url, headers=None, content=None):
         _Net.sent.append({"url": url, "headers": dict(headers or {}), "body": content})
+        status, env = _Net.answers.pop(0) if _Net.answers else (200, {"ok": True, "result": {"status": "sent", "act_id": "act_436"}})
 
         class R:
-            status_code, headers = 200, {}
+            status_code, headers = status, {}
 
             def json(self):
-                return {"ok": True, "result": {"status": "sent", "act_id": "act_436"}}
+                return env
         return R()
+
+
+REFUSED = (403, {"ok": False, "error": {"code": "approval_required", "message": "no approval on this act; nothing done"}})
+
+
+def wire(sent):
+    """What one attempt put on the wire that must be identical on a resend: the URL, the body bytes, the key and the Approval."""
+    h = sent["headers"]
+    return (sent["url"], sent["body"], h.get("Idempotency-Key"), h.get(KC.APPROVAL_HEADER))
 
 
 class Below(Base):
@@ -62,7 +75,7 @@ class Below(Base):
         super().setUp()
         self.agapi = use_fake_agapi(self)
         self.built: list = []   # (op, body bytes, idempotency_key) — exactly what each attempt handed the builder
-        _Net.sent = []
+        _Net.sent, _Net.answers = [], []
         fake = VS.CALL
 
         async def call(op, body, approval=None, account=None):
@@ -96,12 +109,13 @@ class Below(Base):
         with mock.patch.object(VN, "_read", reader(rungs, "Casa Gate")), mock.patch.object(VN, "engine_channel", engine_from(rungs, None)):
             return run(API.call(API.Ctx(account=ACCT, mode="test", user_said=words, session="s436", surface="s2", via="wa"), tool, args))
 
-    def first(self):
+    def first(self, *answers):
+        _Net.answers = [REFUSED, *answers]
         out = self.turn(f"Book a table for 2 at Casa Gate on {self.day} at {self.hhmm}, please.")
         self.assertFalse(out["ok"])
-        self.assertEqual(out["error"]["code"], "not_sent")   # the 19:16 failure: refused before the transport, nothing sent
+        self.assertEqual(out["error"]["code"], "not_sent")   # the 19:16 failure: AgAPI acted on nothing
         self.assertEqual(len(self.built), 1)
-        self.assertEqual(_Net.sent, [])                      # nothing reached AgAPI
+        self.assertEqual(len(_Net.sent), 1)                  # 1.131.0's builder built it; AgAPI refused it before any act
         return out
 
 
@@ -112,10 +126,12 @@ class TheRetryResendsTheSameRequest(Below):
         self.assertIsNotNone(held, "the unsent request was dropped — the retry would rebuild it")
         self.assertEqual(held["request"]["unsent"], "approval_required")
         self.assertEqual(held["request"]["terms"], {"party": 2, "date": self.day, "time": self.hhmm})
+        _Net.answers = [REFUSED]
         again = self.turn("yes, try again", n=2)
-        self.assertEqual(again["error"]["code"], "not_sent")   # today's builder refuses it again — as it will until 1.129.0
+        self.assertEqual(again["error"]["code"], "not_sent")   # refused again: still the same request, still open
         self.assertEqual(len(self.built), 2)
         self.assertEqual(self.built[0], self.built[1])          # the same op, the same body bytes, the same Idempotency-Key
+        self.assertEqual(wire(_Net.sent[0]), wire(_Net.sent[1]))   # and the same bytes, key and Approval on the wire
         self.assertTrue(self.built[0][2].startswith("vsubmit_"))
         body = json.loads(self.built[1][1])
         self.assertEqual(set(body), {"end_user", "prepared_id", "mandate_id"})   # party / day / time are AgAPI's, on these two ids
@@ -127,8 +143,9 @@ class TheRetryResendsTheSameRequest(Below):
     def test_the_yes_door_resends_it_too(self):
         self.first()
         again = self.turn("yes", tool="book_venue", n=2)
-        self.assertEqual(again["error"]["code"], "not_sent")
+        self.assertTrue(again["ok"], again)
         self.assertEqual(self.built[0], self.built[1])
+        self.assertEqual(wire(_Net.sent[0]), wire(_Net.sent[1]))
         self.assertEqual(self.agapi.ops().count("approvals.mandate"), 1)
 
     def test_never_asked_its_terms_again(self):
@@ -139,12 +156,12 @@ class TheRetryResendsTheSameRequest(Below):
 
     def test_when_it_goes_through_it_settles_once(self):
         self.first()
-        with mock.patch.object(KC, "build_request", lambda n, i, **kw: REAL_BUILD(n, i, **{**kw, "approval_id": "stand_in_for_1129"})):
-            done = self.turn("yes, try again", n=2)   # the 1.129.0 builder, stood in ONLY to reach the transport
+        done = self.turn("yes, try again", n=2)
         self.assertTrue(done["ok"], done)
-        (sent,) = _Net.sent
+        refused, sent = _Net.sent
         self.assertEqual(sent["headers"]["Idempotency-Key"], self.built[0][2])   # the request's own key, at AgAPI
         self.assertEqual(json.loads(sent["body"]), json.loads(self.built[0][1]))
+        self.assertEqual(wire(refused), wire(sent))
         self.assertNotIn(ACCT, VN._HELD)                                          # settled: nothing left to resend
         self.assertNotIn(ACCT, VN._REQ)                                           # THIS request's words closed (Sasha 392)
 

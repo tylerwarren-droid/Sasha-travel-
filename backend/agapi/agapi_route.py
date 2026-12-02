@@ -199,6 +199,26 @@ class acting:
         return False
 
 
+# Sasha 436 · AN ACT'S OWN RETRY KEY: the booking request's Idempotency-Key (agapi.booking_request), given by its ONE owner around its
+# send — so a resend of the same request is the same key at AgAPI. Unset: the contract package gives the act a fresh key, as before.
+_ACT_KEY: contextvars.ContextVar = contextvars.ContextVar("agapi_act_key", default=None)
+
+
+class act_key:
+    """with act_key(key): … — the act sent inside carries THIS Idempotency-Key (its request's, built once)."""
+
+    def __init__(self, key: Optional[str]):
+        self.key, self.tok = key, None
+
+    def __enter__(self):
+        self.tok = _ACT_KEY.set(self.key)
+        return self.key
+
+    def __exit__(self, *exc):
+        _ACT_KEY.reset(self.tok)
+        return False
+
+
 # Sasha 287 · a run that is a TEST (a harness, a live proof) says so on every AgAPI call: `AgAPI-Lane: background` (CR 116 / CR 118c —
 # AgAPI charges it to the background lane, never the people's). Unset: no header (a person's own call: their key's lane).
 _LANE: contextvars.ContextVar = contextvars.ContextVar("agapi_lane", default=None)
@@ -287,7 +307,7 @@ async def post(url: str, key: str, op: str, body: dict, timeout: float, *, appro
     t0, status, version = time.perf_counter(), None, None
     import kanoe_contract as KC
     try:
-        req = KC.build_request(op, body, idempotency_key=idempotency_key, approval_id=approval)
+        req = KC.build_request(op, body, idempotency_key=idempotency_key or _ACT_KEY.get(), approval_id=approval)   # Sasha 436
     except ValueError as e:   # the package refused to build it: nothing is sent, and the caller hears the contract's own code
         r = KC.RULES.get(op) or {}
         code = "approval_required" if r and not r.get("built_in") and r.get("requires_approval") and not approval else "unknown_operation"

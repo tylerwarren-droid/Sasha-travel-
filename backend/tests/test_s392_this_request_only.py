@@ -57,7 +57,9 @@ class TwoRequests(unittest.TestCase):
         self.assertNotIn("said_before=", src)
         self.assertIn("request_heard(account, message)", src)
         self.assertNotIn("said_before", inspect.getsource(VN._words_of))
-        self.assertIn("request_closed(ctx.account)", inspect.getsource(VN._act))
+        # Sasha 436 · the request closes when its act's outcome is known (VN._settle, from _finish) — never before its send
+        self.assertIn("request_closed(account)", inspect.getsource(VN._settle))
+        self.assertIn("_settle(ctx.account, held)", inspect.getsource(VN._finish))
 
 
 class TheRecordsTimeAndParty(unittest.TestCase):

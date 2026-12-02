@@ -375,9 +375,10 @@ class TheirWords(unittest.TestCase):
         self.assertTrue(self.w("This one: “Casa Gate” [their tap on the card on their screen: Casa Gate · place_id ChIJ287 — use this place_id]")["venue"])
 
     def test_every_term_is_read_from_their_words(self):
-        src = inspect.getsource(VN.said_terms)   # Sasha 381 · the instruction's terms: their words this conversation, never the model's
-        for read in ("SD.day(", "SD.time_(", "SD.people(", "_words_of(ctx)"):
+        src = inspect.getsource(VN._terms_in)   # Sasha 381 · the instruction's terms: their words, never the model's (Sasha 436: one reading)
+        for read in ("SD.day(", "SD.time_(", "SD.people("):
             self.assertIn(read, src)
+        self.assertIn("_terms_in(_words_of(ctx), ctx, a)", inspect.getsource(VN.said_terms))   # THIS request's words
         words_src = inspect.getsource(VN._words_of)
         self.assertTrue("_REQ" in words_src and "user_said" in words_src and "said_before" not in words_src)   # Sasha 392 · THIS request
 
@@ -431,7 +432,9 @@ class TheRatchet(unittest.TestCase):
 
     def test_the_send_is_only_the_read_back_once(self):
         self.assertIn("VS.submit_instructed(", inspect.getsource(VN._agapi_send))
-        self.assertIn('"mandate_id": held["mandate_id"]', inspect.getsource(VS.submit_instructed))   # CR 196 · approved BY the instruction
+        from agapi import booking_request as BRQ   # Sasha 436 · the submit's body has ONE builder, sent by submit_instructed
+        self.assertIn('"mandate_id": held["mandate_id"]', inspect.getsource(BRQ.body_of))   # CR 196 · approved BY the instruction
+        self.assertIn("BRQ.request(held, uid)", inspect.getsource(VS.submit_instructed))
 
     def test_no_kanoe_flag_allow_list_or_twilio_post_in_s2(self):
         bad = []

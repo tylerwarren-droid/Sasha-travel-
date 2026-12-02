@@ -1,0 +1,264 @@
+"""W-5 · the WhatsApp door books a stay (agapi/stay_door.py) against a FAKE AgAPI in-process: the real transport (agapi_route.post →
+kanoe_contract.build_request → httpx) posts to an httpx MockTransport that answers AgAPI's envelope, so every request, key and header is
+the contract's own. No traffic leaves the process; nothing is sent to a phone. Placeholders only.
+
+    cd backend && python -m unittest tests.test_w5_stay_door -v
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import pathlib
+import re
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+import httpx
+
+from agapi import agapi_route as AR, s2_home as HOME, s2_memory as M, stay_door as SD, venue_submit as VS
+from agapi.v0 import Ctx
+from booking_signer import test_identity as TI
+
+ACCOUNT = "00000000-0000-4000-8000-0000000000w5".replace("w5", "05")
+WA = {"wa_id": TI.number(5).lstrip("+"), "message_id": "SMw5test"}   # Sasha 386 · the one test identity
+LINK = "https://luxuryoffseason.vercel.app/d/test-dest/h/h1234567"
+ITEM = "lst_01KP0000000000000000000005"
+REF = "TAAPREF-SENTINEL"
+RATES = [{"observation_id": "rob_01KP00000000000000000000A1", "room_name": "Suite Testmar", "room_name_lang": "es", "board": "breakfast",
+          "refundable": "yes", "free_until": "2037-11-01T23:00:00Z", "free_until_date": "2037-11-01", "total": {"amount_minor": 124000, "currency": "EUR"},
+          "pay_option": "now", "local_tax": None, "taxes_basis": None},
+         {"observation_id": "rob_01KP00000000000000000000A2", "room_name": "Room Testmar", "room_name_lang": "es", "board": "room_only",
+          "refundable": "no", "free_until": None, "free_until_date": None, "total": {"amount_minor": 99000, "currency": "EUR"},
+          "pay_option": "now", "local_tax": None, "taxes_basis": None}]
+CHECK = {"hotel": LINK, "check_in": "2037-11-08", "nights": 3, "adults": 2, "children": 0, "rooms": 1}
+
+
+def ok(result):
+    return 200, {"ok": True, "result": result, "request_id": "req_x"}
+
+
+def no(status, code, message, details=None):
+    return status, {"ok": False, "error": {"code": code, "message": message, "details": details or {}}}
+
+
+class Fake:
+    """AgAPI, in-process: one answer per op (a list is answered in order), and every request it saw."""
+    def __init__(self, answers):
+        self.answers, self.seen = answers, []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        op = request.url.path.rsplit("/", 1)[-1]
+        self.seen.append({"op": op, "headers": dict(request.headers), "body": json.loads(request.content or b"{}")})
+        a = self.answers[op]
+        status, env = a.pop(0) if isinstance(a, list) else a
+        return httpx.Response(status, json=env)
+
+    def of(self, op):
+        return [s for s in self.seen if s["op"] == op]
+
+
+class StayDoor(unittest.TestCase):
+    def setUp(self):
+        self.mem, self.noted = {}, []
+        self.fake = Fake({
+            "stays.check": ok({"item_ref": ITEM, "measured_at": "2037-01-01T00:00:00Z", "availability": "available", "rates": RATES,
+                               "recheck": "same_or_lower", "min_stay_nights_read": None, "compared_to": None}),
+            "trips.open_guest": ok({"trip_ref": "trip:00000000-0000-4000-8000-000000000005", "end_user": "usr_w5"}),
+            "trip.hold": ok({"hold_id": "hld_w5", "intent_id": "int_w5", "items": [], "total": {"amount_minor": 124000, "currency": "EUR"},
+                             "expires_at": "2037-01-01T01:00:00Z",
+                             "read_back": {"lines": ["Testhotel, 3 nights from Sun 8 Nov 2037, 2 adults.", "Total €1,240.00.",
+                                                     "Free cancellation until 1 Nov 2037."]}}),
+            "acts.status": ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "updated_at": "2037-01-01T00:00:00Z",
+                                         "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_w5"}], "coverage": {}}),
+        })
+        real = httpx.AsyncClient
+
+        async def kept(account, name):
+            return self.mem.get((account, name))
+
+        async def put(account, name, value):
+            self.mem[(account, name)] = json.loads(json.dumps(value))
+            return True
+
+        async def note(account, asked):
+            self.noted.append(asked)
+            return {"noted": True}
+
+        async def end_user(account, *a, **k):
+            return "usr_w5"
+        for p in (mock.patch.object(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(self.fake.handler), **kw)),
+                  mock.patch.object(AR, "client_for", mock.AsyncMock(return_value=("https://agapi.invalid", "agp_test_w5"))),
+                  mock.patch.object(VS, "end_user", end_user), mock.patch.object(M, "kind", kept), mock.patch.object(M, "put_kind", put),
+                  mock.patch.object(HOME, "note", note)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.clock = datetime(2037, 1, 1, tzinfo=timezone.utc)
+
+    def turn(self, fn, a=None, said="", wa=True):
+        """One WhatsApp turn: the signed message's door (venue_submit.WA, as guest_whatsapp sets it), a LATER start each time."""
+        self.clock += timedelta(minutes=1)
+        ctx = Ctx(account=ACCOUNT, surface="wa", user_said=said, started=self.clock)
+
+        async def go():
+            tok = VS.WA.set(dict(WA) if wa else None)
+            try:
+                return await fn(ctx, a or {})
+            finally:
+                VS.WA.reset(tok)
+        return asyncio.run(go())
+
+    # ── steps 1–3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    def test_the_hotel_link_to_the_live_rates_in_agapis_own_fields(self):
+        r = self.turn(SD.check_stay, CHECK)
+        self.assertEqual(r["status"], "rates")
+        sent = self.fake.of("stays.check")[0]
+        self.assertEqual(sent["body"], {"hotel_id": "h1234567", "check_in": "2037-11-08", "nights": 3, "adults": 2, "children": 0,
+                                        "rooms": 1, "profile": "luxuryoffseason"})   # Q96 · the site's /h/<id> is stays.check's hotel_id
+        self.assertIn("1. “Suite Testmar”, breakfast, free cancellation until 2037-11-01, €1240.00 in total.", r["say"])
+        self.assertIn("2. “Room Testmar”, room only, non-refundable, €990.00 in total.", r["say"])
+
+    def test_a_missing_detail_is_asked_never_defaulted(self):
+        r = self.turn(SD.check_stay, {k: v for k, v in CHECK.items() if k != "children"})
+        self.assertEqual((r["status"], r["missing"]), ("ask", "children"))
+        self.assertEqual(self.fake.seen, [])
+
+    def test_pick_opens_the_trip_by_the_door_form_then_holds_and_reads_back(self):
+        self.turn(SD.check_stay, CHECK)
+        r = self.turn(SD.hold_stay, {"rate": 1})
+        self.assertEqual(r["status"], "read_back")
+        self.assertEqual(r["say"], "Testhotel, 3 nights from Sun 8 Nov 2037, 2 adults. Total €1,240.00. Free cancellation until 1 Nov 2037. "
+                                   "Shall I send you the page to pay and book it?")
+        og = self.fake.of("trips.open_guest")[0]
+        self.assertEqual(og["body"], {"door": {"person_ref": "usr_w5", "wa_id": WA["wa_id"]}, "item_ref": ITEM})   # Q79: AgAPI checks it
+        self.assertEqual(og["headers"]["idempotency-key"], "opengst_" + ITEM)
+        hold = self.fake.of("trip.hold")[0]
+        self.assertEqual(hold["body"], {"end_user": "usr_w5", "items": [{"kind": "stay", "ref": ITEM, "nights": 3,
+                                                                          "observation_id": RATES[0]["observation_id"]}]})
+        self.assertNotIn("travellers", hold["body"])   # a stay's person is the end_user (1.3): no traveller fields again
+        self.assertNotIn("agapi-approval-id", hold["headers"])
+
+    def test_only_on_whatsapp_where_the_number_proves_who(self):
+        self.turn(SD.check_stay, CHECK)
+        r = self.turn(SD.hold_stay, {"rate": 1}, wa=False)
+        self.assertEqual(r["say"], SD.NOT_WHATSAPP)
+        self.assertEqual(self.fake.of("trips.open_guest") + self.fake.of("trip.hold"), [])
+
+    def test_the_link_waits_for_a_later_yes_and_is_never_sent_while_agapi_hasnt_built_it(self):
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.assertEqual(self.turn(SD.stay_pay_link, said="hmm, what's the total?")["status"], "ask")
+        r = self.turn(SD.stay_pay_link, said="Yes, book it")
+        # trips.payment_page is published but marked not built in AgAPI #227's contract: the package refuses to build it, nothing is sent
+        self.assertEqual((r["status"], r["say"]), ("not_built", SD.NOT_ON))
+        self.assertEqual(self.fake.of("trips.payment_page"), [])
+        self.assertEqual(self.noted, ["booking a stay on WhatsApp: the payment page"])
+
+    def test_the_link_when_agapi_has_it_is_a_link_never_a_price(self):
+        import kanoe_contract as KC
+        self.fake.answers["trips.payment_page"] = ok({"hold_id": "hld_w5", "payment_url": "https://pay.invalid/hld_w5",
+                                                      "expires_at": "2037-01-01T01:00:00Z"})
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        with mock.patch.dict(KC.RULES, {"trips.payment_page": {**KC.RULES["trips.payment_page"], "built_in": None}}):
+            r = self.turn(SD.stay_pay_link, said="Yes")
+        self.assertEqual(r["say"], "Here's the page to pay and book it: https://pay.invalid/hld_w5 Nothing is booked until you've paid there.")
+        self.assertEqual(self.fake.of("trips.payment_page")[0]["body"], {"hold_id": "hld_w5"})
+        self.assertNotRegex(r["say"], r"€|\d+[.,]\d\d")
+
+    # ── keys made once ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+    def test_the_seat_still_reading_is_the_same_key_next_time_and_a_new_ask_is_a_new_key(self):
+        first = self.fake.answers["stays.check"]
+        self.fake.answers["stays.check"] = [no(409, "idempotency_in_flight", "in flight", {"retry_after_s": 20}), first,
+                                            first]
+        self.assertEqual(self.turn(SD.check_stay, CHECK)["status"], "checking")
+        self.assertEqual(self.turn(SD.check_stay, CHECK)["status"], "rates")
+        self.turn(SD.check_stay, {**CHECK, "nights": 4})
+        k = [s["headers"]["idempotency-key"] for s in self.fake.of("stays.check")]
+        self.assertEqual(k[0], k[1])
+        self.assertNotEqual(k[1], k[2])
+        self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9_-]{16,128}", x) for x in k))
+
+    def test_the_same_pick_again_is_the_same_hold_at_agapi(self):
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.turn(SD.hold_stay, {"rate": 1})
+        k = {s["headers"]["idempotency-key"] for s in self.fake.of("trip.hold")}
+        self.assertEqual(len(k), 1)
+
+    # ── the outcome, and cancel ─────────────────────────────────────────────────────────────────────────────────────────────────
+    def test_booked_is_said_by_section_4_and_taaps_reference_never(self):
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        r = self.turn(SD.stay_status)
+        self.assertEqual(r["say"], SD.OUTCOME["booked"])
+        self.assertNotIn(REF, json.dumps(r))
+        self.assertEqual(self.fake.of("acts.status")[0]["body"], {"intent_id": "int_w5"})
+        self.assertEqual(SD.outcome_say({"kind": "FAILED"}), SD.OUTCOME["seat_unavailable"])
+        self.assertEqual(SD.outcome_say({"kind": "REFUSED", "why": "gone"}), SD.OUTCOME["gone"])
+
+    def test_cancel_today_the_contract_sends_no_cancel_without_an_approval_so_nothing_is_read_back_or_cancelled(self):
+        # ⛔ CR finding: trip.cancel's read-back comes in AgAPI's approval_required answer, but #227's contract refuses to BUILD an
+        # approval-gated act without an approval — so no door can ask for it. Said plainly; nothing is sent, nothing cancelled.
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.turn(SD.stay_status)
+        r = self.turn(SD.cancel_stay)
+        self.assertEqual(r["status"], "not_sent")
+        self.assertIn("nothing was cancelled", r["say"])
+        self.assertEqual(self.fake.of("trip.cancel"), [])
+
+    def _read_back_reaches_the_door(self):
+        import kanoe_contract as KC   # the contract as it must be for the read-back to reach a door (the CR finding above)
+        p = mock.patch.dict(KC.RULES, {"trip.cancel": {**KC.RULES["trip.cancel"], "approval": None}})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_cancel_is_agapis_read_back_then_a_later_whatsapp_yes_with_the_same_key(self):
+        self._read_back_reaches_the_door()
+        self.fake.answers["trip.cancel"] = [
+            no(403, "approval_required", "needs their yes", {"read_back_id": "rbk_w5", "read_back_sha256": "sha_w5",
+                                                             "read_back": {"lines": ["Cancel Testhotel, 8–11 Nov 2037.", "Free: €1,240.00 back to your card."]}}),
+            ok({"act_id": "act_c5", "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_c5"})]
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.turn(SD.stay_status)
+        r = self.turn(SD.cancel_stay)
+        self.assertEqual(r["say"], "Cancel Testhotel, 8–11 Nov 2037. Free: €1,240.00 back to your card. Shall I cancel it?")
+        taps = []
+
+        async def tap(account, rid, sha):
+            taps.append((rid, sha))
+            return {"ok": True, "approval_id": "apr_w5", "result": {}}
+        with mock.patch.object(VS, "whatsapp_tap", tap):
+            r = self.turn(SD.cancel_stay, said="Yes, cancel it")
+        self.assertEqual(r["status"], "cancelled")
+        self.assertEqual(taps, [("rbk_w5", "sha_w5")])   # the one WhatsApp yes (approvals.in_app_tap, session whatsapp)
+        c = self.fake.of("trip.cancel")
+        self.assertEqual([x["body"] for x in c], [{"act_id": "act_w5"}] * 2)
+        self.assertEqual(c[0]["headers"]["idempotency-key"], c[1]["headers"]["idempotency-key"])   # made once, at the read-back
+        self.assertEqual((c[0]["headers"].get("agapi-approval-id"), c[1]["headers"]["agapi-approval-id"]), (None, "apr_w5"))
+
+    def test_no_yes_no_cancel(self):
+        self._read_back_reaches_the_door()
+        self.fake.answers["trip.cancel"] = no(403, "approval_required", "x", {"read_back_id": "rbk", "read_back": {"lines": ["Cancel it?"]}})
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.turn(SD.stay_status)
+        self.turn(SD.cancel_stay)
+        self.assertEqual(self.turn(SD.cancel_stay, said="what would it cost?")["status"], "ask")
+        self.assertEqual(len(self.fake.of("trip.cancel")), 1)
+
+    # ── K27 · the door holds no booking rule, price, term, deadline or Stripe key ──────────────────────────────────────────────
+    def test_k27_nothing_of_the_engines_lives_in_the_door(self):
+        import ast
+        tree = ast.parse(pathlib.Path(SD.__file__).read_text())
+        tree.body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(getattr(n, "value", None), ast.Constant))]
+        src = ast.unparse(tree)   # the code, without the docstring and comments that NAME what isn't here
+        self.assertNotRegex(src.lower(), r"stripe|sk_(live|test)|pk_(live|test)")
+        self.assertNotRegex(src, r"amount_minor\s*[-+*/]|[-+*/]\s*amount_minor|timedelta|date\.today|datetime\.now")
+        self.assertNotRegex(src, r"['\"](?:€|\$|£)\s?\d")
+
+
+if __name__ == "__main__":
+    unittest.main()

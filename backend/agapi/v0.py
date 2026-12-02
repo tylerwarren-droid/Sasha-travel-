@@ -2226,6 +2226,8 @@ from agapi import s2_whatsapp as _WA, activity as _ACT   # noqa: E402 · CR 62 /
 TOOLS += _WA.tools() + _ACT.tools()
 from agapi import trip_planner as _TRIP   # noqa: E402 · T-1 · the trip planner's door: their words → AgAPI's trips.best
 TOOLS += _TRIP.tools()
+from agapi import stay_door as _STAY   # noqa: E402 · W-5 · the WhatsApp door books a stay: AgAPI's stays/trip ops, the one call
+TOOLS += _STAY.tools()
 BY_NAME.update({t["name"]: t for t in TOOLS})
 # Sasha 224 · CR 63's Keep + the photo capture: callable, but NOT in TOOLS (S1's list) — the model is given them only where the Keep
 # is on (agapi.keep_gate: /s2 always; /next only with SASHA_KEEP_S1=1 for the founder). S1 is exactly as before by default.
@@ -2254,6 +2256,7 @@ ACTS = ACTS | {"running_late", "change_booking", "cancel_booking"}   # Sasha 226
 #: answers a repeat by its own once-only key (replayed, _IDEM): one rule per kind, never two
 STARTS = {"group_select", "group_book", "group_plan", "group_limits"}
 READS = READS | {"my_plans"}
+READS = READS | {"stay_status"}   # W-5 · acts.status only
 READS = READS | {"booking_fine_print"}   # Sasha 301 · reads the itinerary only
 
 

@@ -57,6 +57,9 @@ class _Conn:
         raise AssertionError(sql)
 
     async def fetchrow(self, sql, *a):
+        if sql.startswith("select travelers from trips where id = $1"):   # P154 · the guest read — a read, nothing else
+            self.db["reads"] += 1
+            return next(({"travelers": t["travelers"]} for t in self.db["trips"] if t["id"] == a[0]), None)
         assert "destinations->>'kanoe' = $1 and destinations->'items' ? $2" in sql
         for t in self.db["trips"]:
             d = t["destinations"]
@@ -67,7 +70,7 @@ class _Conn:
 
 class OpenGuest(unittest.TestCase):
     def setUp(self):
-        self.db = {"users": {}, "trips": [], "locks": [], "tx": 0}
+        self.db = {"users": {}, "trips": [], "locks": [], "tx": 0, "reads": 0}
         self.admin = []
 
         async def run(fn):
@@ -150,15 +153,56 @@ class OpenGuest(unittest.TestCase):
         self.assertNotIn("trip_ref", r)
 
 
+class TheGuestRead(OpenGuest):
+    """P154 · POST /api/booking/trips/guest {trip_ref} — the one read of a trip's guest, for any trip, read-only."""
+
+    def read(self, body):
+        r = asyncio.run(OG.guest(body))
+        return (r.status_code, json.loads(r.body)) if hasattr(r, "status_code") else (200, r)
+
+    def test_a_site_guest_is_read_back_exactly_as_given(self):
+        _, opened = self.call(dict(SITE))
+        trips_before = [dict(t) for t in self.db["trips"]]
+        s, r = self.read({"trip_ref": opened["trip_ref"]})
+        self.assertEqual(s, 200)
+        self.assertEqual(r, {"ok": True, "trip_ref": opened["trip_ref"], **{k: SITE[k] for k in TR.GUEST_FIELDS}})
+        self.assertEqual(self.db["trips"], trips_before)   # read-only: nothing written
+        self.assertEqual((self.db["tx"], len(self.db["locks"])), (1, 1))   # only the open's own transaction and lock
+
+    def test_twice_is_the_same_answer_for_the_press_to_compare(self):
+        _, opened = self.call(dict(SITE))
+        self.assertEqual(self.read({"trip_ref": opened["trip_ref"]}), self.read({"trip_ref": opened["trip_ref"]}))
+
+    def test_an_unknown_trip_is_404(self):
+        s, r = self.read({"trip_ref": f"trip:{uuid.uuid4()}"})
+        self.assertEqual((s, r["rule"]), (404, "unknown_trip"))
+
+    def test_a_trip_without_a_complete_guest_says_which_fields_never_guesses(self):
+        acct = str(uuid.uuid4())
+        self.db["users"][DOOR] = acct
+        _, opened = self.call({"person": f"sasha:{acct}", "item_ref": ITEM2})   # a door's trip: its door gives the guest (W-5)
+        s, r = self.read({"trip_ref": opened["trip_ref"]})
+        self.assertEqual((s, r["rule"], r["missing"]), (409, "details_not_given", list(TR.GUEST_FIELDS)))
+        self.assertNotIn("given_name", r)
+
+    def test_a_bad_body_is_422(self):
+        for body in ({}, {"trip_ref": "nope"}, {"trip_ref": f"trip:{uuid.uuid4()}", "x": 1}, {"trip_id": str(uuid.uuid4())}):
+            self.assertEqual(self.read(body)[0], 422, body)
+        self.assertEqual(self.db["reads"], 0)
+
+
 class SignedThroughTheRealMount(unittest.TestCase):
     """The route on the real app (/api/booking/*): past the booking key (gate.EXEMPT), and only with AgAPI's signature."""
 
     def post(self, raw, sig=None):
+        return self.post_to("/api/booking/trips/open-guest", raw, sig)
+
+    def post_to(self, path, raw, sig=None):
         asyncio.set_event_loop(asyncio.new_event_loop())   # app.main's imports make an asyncio.Lock (3.9 needs a loop)
         from fastapi.testclient import TestClient
         from app.main import app
         h = {"content-type": "application/json", **({"X-Kanoe-Invite-Signature": sig} if sig else {})}
-        return TestClient(app).post("/api/booking/trips/open-guest", content=raw, headers=h)
+        return TestClient(app).post(path, content=raw, headers=h)
 
     def sign(self, secret, raw):
         t, n = str(int(time.time())), secrets.token_hex(12)
@@ -175,6 +219,13 @@ class SignedThroughTheRealMount(unittest.TestCase):
             r = self.post(raw, sig)
             self.assertEqual((r.status_code, r.json()["rule"]), (422, "invalid_input"))   # through the door, to the body check
             self.assertEqual(self.post(raw, sig).status_code, 401)   # the same nonce twice: refused
+
+    def test_the_guest_read_is_signed_the_same_way(self):
+        raw = json.dumps({"trip_ref": "nope"})
+        with mock.patch.dict(os.environ, {"SASHA_AGAPI_INVITE_SECRET": "s3cret-for-tests"}):
+            self.assertEqual(self.post_to("/api/booking/trips/guest", raw).status_code, 401)
+            r = self.post_to("/api/booking/trips/guest", raw, self.sign("s3cret-for-tests", raw))
+            self.assertEqual((r.status_code, r.json()["rule"]), (422, "invalid_input"))
 
     def test_no_secret_on_the_server_refuses_everything(self):
         raw = json.dumps({"item_ref": ITEM})

@@ -19,6 +19,12 @@ booking item. Server to server only; no booking logic (nothing is held, priced o
   is held there: the T is listed by no reader until one asks AgAPI's proof.
   Idempotent by the item_ref (a durable key, across deploys): the same call again answers the same T.
 
+  P154 · POST /api/booking/trips/guest  {"trip_ref": "trip:<T>"}  (signed the same way; READ-ONLY)
+    → 200 {"ok": true, "trip_ref", "given_name", "family_name", "email", "phone"} — trip_record.guest_of, THE one read, for any trip:
+         the traveller as given for that trip, never the account's (AgAPI reads it at trip.hold, and again at the press to compare)
+    refusals: 401 unsigned · 422 invalid_input · 404 unknown_trip · 409 details_not_given {missing: [field names]} (the trip holds no
+    complete guest — a door's trip until its door gives them) · 503 store_down
+
     cd backend && python -m unittest tests.test_s420_open_guest -v
 """
 from __future__ import annotations
@@ -94,6 +100,47 @@ async def open_guest(body: Dict[str, Any]):
     return {"ok": True, "trip_ref": TR.ref(tid), "person": f"sasha:{account}", "opened": opened}
 
 
+TRIP_REF = re.compile(r"trip:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+
+
+async def guest(body: Dict[str, Any]):
+    """P154 · AgAPI's read of a trip's guest (DESIGN §3.3: at trip.hold, and again at the press to compare). READ-ONLY."""
+    from . import trip_record as TR
+    m = TRIP_REF.fullmatch(str(body.get("trip_ref") or "")) if set(body) == {"trip_ref"} else None
+    if not m:
+        return _no(422, "invalid_input", "the body is {trip_ref: \"trip:<T>\"}")
+    run = _run()
+    if run is None:
+        return _no(503, "store_down", "Sasha's trip record is not reachable")
+    try:
+        got = await run(lambda c: TR.guest_of(c, uuid.UUID(m.group(1))))
+    except Exception as e:
+        log.error("[open_guest] the guest wasn't read: %s", type(e).__name__)
+        return _no(503, "store_down", "Sasha's trip record is not reachable")
+    if got is None:
+        return _no(404, "unknown_trip", "Sasha has no such trip")
+    if "missing" in got:
+        log.warning("[open_guest] a trip's guest is incomplete: %s", ",".join(got["missing"]))   # field names only, never a value
+        return JSONResponse({"ok": False, "rule": "details_not_given", "message": "this trip holds no complete guest",
+                             "missing": got["missing"]}, status_code=409)
+    return {"ok": True, "trip_ref": body["trip_ref"], **got["guest"]}
+
+
+@router.post("/guest")
+async def guest_route(request: Request):
+    from . import ops
+    raw, no = await ops.agapi_signed(request)
+    if no:
+        return no
+    try:
+        body = json.loads(raw or "{}")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return _no(422, "invalid_input", "the body is a JSON object")
+    return await guest(body)
+
+
 @router.post("/open-guest")
 async def open_guest_route(request: Request):
     from . import ops
@@ -109,4 +156,4 @@ async def open_guest_route(request: Request):
     return await open_guest(body)
 
 
-__all__ = ["router", "open_guest", "open_guest_route"]
+__all__ = ["router", "open_guest", "open_guest_route", "guest", "guest_route"]

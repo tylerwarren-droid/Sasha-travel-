@@ -14,6 +14,7 @@ Replaces v0._named_movement (394), a reader that merged two records by name.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import unicodedata
@@ -208,6 +209,24 @@ async def open_for_item(conn, owner, item_ref: str, opened_by: str, travellers: 
         tid = await conn.fetchval("insert into trips (owner_id, title, destinations, travelers) values ($1, $2, $3::jsonb, $4::jsonb) "
                                   "returning id", owner, "Your stay", _jsonable(dest), _jsonable(travellers))
         return str(tid), True
+
+
+GUEST_FIELDS = ("given_name", "family_name", "email", "phone")
+
+
+async def guest_of(conn, trip_id) -> Optional[Dict[str, Any]]:
+    """Sasha 420 · P154 · THE ONE READ of a trip's guest — the traveller as given for THIS trip (trips.travelers, written once by
+    open_for_item: the site's form as typed; a door's trip by its door), for ANY trip. Never read from, or copied to, the account.
+    → None: no such trip · {"guest": {the four}} · {"missing": [...]}: the trip holds no (or part of a) guest — never guessed."""
+    row = await conn.fetchrow("select travelers from trips where id = $1", trip_id)
+    if row is None:
+        return None
+    t = row["travelers"]
+    t = json.loads(t) if isinstance(t, str) else t
+    first = (t or [{}])[0] if isinstance(t, list) and t else {}
+    got = {k: str(first.get(k) or "").strip() for k in GUEST_FIELDS} if isinstance(first, dict) else {}
+    missing = [k for k in GUEST_FIELDS if not got.get(k)]
+    return {"missing": missing} if missing else {"guest": got}
 
 
 async def bucket(conn, owner, title: str):

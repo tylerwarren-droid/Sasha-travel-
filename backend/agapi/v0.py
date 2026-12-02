@@ -2224,6 +2224,8 @@ from agapi import s2_tools as _S2   # noqa: E402 · CR 60 / Sasha 216 · email f
 TOOLS += _S2.tools()
 from agapi import s2_whatsapp as _WA, activity as _ACT   # noqa: E402 · CR 62 / Sasha 217 · WhatsApp to someone named + the Activity view
 TOOLS += _WA.tools() + _ACT.tools()
+from agapi import trip_planner as _TRIP   # noqa: E402 · T-1 · the trip planner's door: their words → AgAPI's trips.best
+TOOLS += _TRIP.tools()
 BY_NAME.update({t["name"]: t for t in TOOLS})
 # Sasha 224 · CR 63's Keep + the photo capture: callable, but NOT in TOOLS (S1's list) — the model is given them only where the Keep
 # is on (agapi.keep_gate: /s2 always; /next only with SASHA_KEEP_S1=1 for the founder). S1 is exactly as before by default.
@@ -2341,6 +2343,7 @@ async def call(ctx: Ctx, name: str, args: dict) -> dict:
     ctx.calls.append({"tool": name, "ok": res["ok"], "agent": t["agent"], "ms": int((time.perf_counter() - t_call) * 1000),
                       **({"at": _now_ms - int((time.perf_counter() - t_call) * 1000)} if _now_ms is not None else {}),
                       **({"status": out.get("status")} if isinstance(out, dict) and out.get("status") else {}),
+                      **({"missing": out["missing"]} if name == "plan_trip" and isinstance(out, dict) and isinstance(out.get("missing"), str) else {}),   # T-1 · the field it asked for
                       **({"code": res["error"]["code"]} if not res["ok"] else {})})
     from agapi import measure as MS   # Sasha 275 · S1 measure — observation only: how far a booking got, and why it stopped
     MS.tool(ctx, name, args, res, ctx.calls[-1]["ms"])

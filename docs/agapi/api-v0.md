@@ -25,7 +25,7 @@ One contract for every client.
 
 | Agent | Role | Tools |
 |---|---|---|
-| **Magellan** | finds | `search_flights`, `search_stays`, `search_venues`, `prepare_trip`, `propose_trip`, `swap_stay`, `group_select`, `group_confirm`, `group_upload`, `group_person_add`, `group_open`, `group_limits`, `group_plan`, `group_invite_vault`, `group_list` |
+| **Magellan** | finds | `search_flights`, `search_stays`, `search_venues`, `prepare_trip`, `propose_trip`, `swap_stay`, `group_select`, `group_confirm`, `group_upload`, `group_person_add`, `group_open`, `group_limits`, `group_plan`, `group_invite_vault`, `group_list`, `plan_trip` |
 | **Sherlock** | checks | `check_offer`, `read_booking_route` |
 | **Austen** | acts (idempotent; book needs a yes) | `choose_offer`, `save_travellers`, `hold_booking`, `book`, `hold_venue`, `book_venue`, `cancel_venue`, `group_book`, `group_swap`, `group_cancel`, `send_email`, `send_whatsapp` |
 | **Pacioli** | records — the only source of booked/paid | `get_status`, `booking_outcomes`, `start_count`, `group_invoice`, `remove_saved_card`, `get_trip`, `get_total`, `add_to_calendar`, `get_activity` |
@@ -843,6 +843,97 @@ The group's master list as a CARD: each person's status (planned / needs vault /
 ```json
 {
  "type": "object"
+}
+```
+
+### `plan_trip`
+
+A general trip request — 'cheapest five-star vacation in Asia in December', 'best hotel + flight anywhere right now', 'biggest discount anywhere', 'cheapest vacation in South America now'. Pass THEIR words; AgAPI resolves them. Never ask about stars or cabin (five-star and business come from their profile). Never guess an origin. Say `say` as given; if it has `itineraries`, every price is in them exactly as written — never add, round or estimate one.
+
+**Errors:** `not_built`, `refused`, `missing_input`, `internal`
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "origin": {
+   "type": "string",
+   "minLength": 2,
+   "maxLength": 80,
+   "description": "ONLY if they said where they'd fly from: EXACTLY their words ('Madrid', 'Tokyo', 'MAD') — never converted. Omit otherwise."
+  },
+  "destination": {
+   "type": "string",
+   "minLength": 2,
+   "maxLength": 120,
+   "description": "ONLY a NAMED place they want ('Bali', 'Dubai'), exactly as said. Not with region."
+  },
+  "region": {
+   "type": "string",
+   "maxLength": 60,
+   "description": "an OPEN question's area in their words: 'Asia', 'South America', 'anywhere'. Not with destination. Omit if none."
+  },
+  "when": {
+   "type": "string",
+   "maxLength": 40,
+   "description": "their words for when: a month ('December', 'March 2027'), 'now', 'next week'"
+  },
+  "goal": {
+   "enum": [
+    "cheapest",
+    "biggest_discount",
+    "best_value"
+   ],
+   "description": "from their words: cheapest · biggest_discount · best_value ('best combination' = best_value)"
+  },
+  "budget": {
+   "type": "object",
+   "properties": {
+    "amount_minor": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "currency": {
+     "type": "string",
+     "pattern": "^[A-Z]{3}$"
+    }
+   },
+   "required": [
+    "amount_minor",
+    "currency"
+   ],
+   "description": "only a budget they said, in minor units (€3,000 → 300000, EUR)"
+  }
+ },
+ "required": [],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
+  },
+  "ask": {
+   "type": "string"
+  },
+  "itineraries": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ }
 }
 ```
 

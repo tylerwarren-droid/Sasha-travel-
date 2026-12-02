@@ -223,6 +223,12 @@ def step_pending(m: dict, calls: list, reply: str, made: bool = False) -> dict:
         # sandbox proof (2 Dec 13:25): the bare yes reached the model as an open question, it called no tool, and nothing was resent.
         m["pending"] = {"kind": "retry", "tool": "book_venue", **({"asked": masked(q)} if q else {}), "at": NOW().isoformat()}
         return m
+    asked = [c for c in calls if c.get("tool") == "plan_trip" and c.get("status") == "ask" and c.get("missing")]
+    if asked and not made:   # T-1 · the trip planner asked for a missing field (Q112): THIS question is pending, for that field — the
+        # next plan_trip without it says so instead of asking again (agapi/trip_planner._asked_already). Asked once, never guessed.
+        m["pending"] = {"kind": "question", "for": "plan_trip:" + asked[-1]["missing"], **({"asked": masked(q)} if q else {}),
+                        "at": NOW().isoformat()}
+        return m
     if q and not made:
         m["pending"] = {"kind": "question", "asked": masked(q), "at": NOW().isoformat()}   # her latest question is what's pending
     return m

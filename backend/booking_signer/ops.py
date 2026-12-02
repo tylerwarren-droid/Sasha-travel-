@@ -79,11 +79,10 @@ async def invite(request: Request):
 _NONCES: Dict[str, float] = {}
 
 
-@router.post("/invite-from-agapi")
-async def invite_from_agapi(request: Request):
-    """CR 91 · AgAPI's founder page (EU 250 §B3) — the SAME invitation, asked server to server. X-Kanoe-Invite-Signature:
+async def agapi_signed(request: Request) -> Tuple[Optional[str], Optional[JSONResponse]]:
+    """THE ONE CHECK of AgAPI's server-to-server call to Sasha (CR 91's invite; Sasha 420's trips/open-guest). X-Kanoe-Invite-Signature:
     t=<unix>,n=<nonce>,v1=<hex HMAC-SHA256(SASHA_AGAPI_INVITE_SECRET, "<t>.<n>.<raw body>")>; stale after 5 minutes; a nonce is used once.
-    → {account_id}: the person's Sasha account (AgAPI's person_access row is keyed by it)."""
+    → (the raw body, None) | (None, the 401). Fails CLOSED: no secret on this server → every call refused."""
     import hashlib
     import hmac
     import time
@@ -91,15 +90,25 @@ async def invite_from_agapi(request: Request):
     raw = (await request.body()).decode()
     m = re.fullmatch(r"t=(\d+),n=([A-Za-z0-9_-]{16,64}),v1=([0-9a-f]{64})", (request.headers.get("x-kanoe-invite-signature") or "").strip())
     if not secret or not m or abs(int(time.time()) - int(m.group(1))) > 300:
-        return _refuse(401, "unsigned", "this route takes only AgAPI's signed request")
+        return None, _refuse(401, "unsigned", "this route takes only AgAPI's signed request")
     want = hmac.new(secret.encode(), f"{m.group(1)}.{m.group(2)}.{raw}".encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(want, m.group(3)) or m.group(2) in _NONCES:
-        return _refuse(401, "unsigned", "this route takes only AgAPI's signed request")
+        return None, _refuse(401, "unsigned", "this route takes only AgAPI's signed request")
     now = time.time()
     for k, at in list(_NONCES.items()):
         if now - at > 600:
             _NONCES.pop(k, None)
     _NONCES[m.group(2)] = now
+    return raw, None
+
+
+@router.post("/invite-from-agapi")
+async def invite_from_agapi(request: Request):
+    """CR 91 · AgAPI's founder page (EU 250 §B3) — the SAME invitation, asked server to server (signed: agapi_signed).
+    → {account_id}: the person's Sasha account (AgAPI's person_access row is keyed by it)."""
+    raw, no = await agapi_signed(request)
+    if no:
+        return no
     try:
         email = str((__import__("json").loads(raw or "{}") or {}).get("email") or "").strip()
     except ValueError:
@@ -132,4 +141,4 @@ async def _invite(email: str):
             "say": f"Invitation sent to {email}. The link works once, for 24 hours."}
 
 
-__all__ = ["router", "invite", "invite_from_agapi", "invitation", "founder_only"]
+__all__ = ["router", "invite", "invite_from_agapi", "invitation", "founder_only", "agapi_signed"]

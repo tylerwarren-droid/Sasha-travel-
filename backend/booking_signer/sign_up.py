@@ -17,7 +17,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Request
 
@@ -58,12 +58,45 @@ async def open_account(email: str, ip: str = "?", now: float = 0.0) -> Dict[str,
     ok, why = _allowed(ip, now or time.time())
     if not ok:
         return {"ok": False, "why": why}
-    s, j = await ops.ADMIN("POST", "/admin/users", {"email": email, "email_confirm": False})
-    if s in (200, 201) or (s == 422 and re.search(r"already|registered|exists", str(j), re.I)):
-        log.info("[sign-up] an address may sign in (%s)", "new" if s in (200, 201) else "existing")   # never the address
+    s, _id = await _account_of(email)
+    if s in ("new", "existing"):
+        log.info("[sign-up] an address may sign in (%s)", s)   # never the address
         return {"ok": True}
-    log.error("[sign-up] the account wasn't opened: HTTP %s", s)
     return {"ok": False, "why": "Sasha couldn't open your account just now — try again in a minute"}
+
+
+STORE_RUN = None   # tests replace it; else plan_store's (the one Postgres the accounts live in)
+
+
+async def _account_of(email: str) -> Tuple[str, Optional[str]]:
+    """THE ONE WRITER of a person by email address: their Supabase user, created if missing (email NOT confirmed — their own link
+    confirms it). → ("new" | "existing", the account id) | ("down", None). Never says the address."""
+    from . import ops
+    s, j = await ops.ADMIN("POST", "/admin/users", {"email": email, "email_confirm": False})
+    if s in (200, 201):
+        return "new", (j.get("id") or (j.get("user") or {}).get("id"))
+    if s == 422 and re.search(r"already|registered|exists", str(j), re.I):
+        from . import plan_store as PS
+        run = STORE_RUN or PS._run()
+        try:   # the person already opened on this address (confirmed or not): ONE person, one record (KANOE Q14)
+            aid = await run(lambda c: c.fetchval("select id from auth.users where lower(email) = lower($1)", email)) if run else None
+        except Exception as e:
+            log.error("[sign-up] the existing account wasn't read: %s", type(e).__name__)
+            aid = None
+        return "existing", (str(aid) if aid else None)
+    log.error("[sign-up] the account wasn't opened: HTTP %s", s)
+    return "down", None
+
+
+async def person(email: str) -> Optional[str]:
+    """Sasha 420 · the account opened on this address — found, or opened now (no sign-in link is sent: they sign in when they
+    choose). → its id, or None when it is not an address or the account could not be opened or read. No rate limit here: that is
+    the PUBLIC sign-up's (open_account); a server-to-server caller is AgAPI's signed call."""
+    email = (email or "").strip().lower()
+    if not may_sign_in(email):
+        return None
+    _s, aid = await _account_of(email)
+    return aid
 
 
 @router.post("")
@@ -73,4 +106,4 @@ async def sign_up(request: Request):
     return await open_account(str(body.get("email") or ""), ip)
 
 
-__all__ = ["may_sign_in", "open_account", "router", "SIGNUPS_PER_IP_HOUR", "SIGNUPS_PER_DAY"]
+__all__ = ["may_sign_in", "open_account", "person", "router", "SIGNUPS_PER_IP_HOUR", "SIGNUPS_PER_DAY"]

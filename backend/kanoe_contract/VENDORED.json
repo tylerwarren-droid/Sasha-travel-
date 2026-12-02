@@ -1,6 +1,6 @@
 {
  "source": "agapi packages/kanoe-contract/ (+ spec/ext/vectors for the vectors)",
- "agapi_commit": "ef0491ce7c08ec9448a571dfa26783cd78f2aa3e",
+ "agapi_commit": "90e5c2c63dabc9d134f3715428020bed31912e25",
  "files": {
   "__init__.py": "18efce7ba4237dc765dda1afb4bcf650c68b40282f939efa6d24a32c0e217d4f",
   "ratchet.py": "2d5e6a50a1df2856620216b45e7a45a2b999e8fae3272bf989c9e7598d8a958a",

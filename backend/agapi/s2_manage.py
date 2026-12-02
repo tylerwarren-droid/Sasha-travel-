@@ -194,7 +194,8 @@ async def _act_notice(ctx, a: dict, b: dict, kind: str, tool: str) -> dict:
         raise _err(e["code"], e["message"])
     st = b.get("stay") if isinstance(b.get("stay"), dict) else None
     _hold(ctx, tool, rb["lines"], act_id=b["act_id"], read_back_id=rb["read_back_id"], read_back_sha256=rb.get("read_back_sha256"),
-          end_user=rb.get("end_user"), venue=b["venue"], kind=kind, route=b["route"], ask=args, stay=bool(st))   # Sasha 302: his yes sends it
+          end_user=rb.get("end_user"), venue=b["venue"], kind=kind, route=b["route"], ask=args, stay=bool(st),   # Sasha 302: his yes sends it
+          idempotency_key=rb.get("idempotency_key"))   # P124 · the change's own key, sent again with his yes
     from agapi import venues as VN
     if await VN.one_instruction(ctx, b["venue"], kind):
         # Sasha 317 · THE ONE RULE (314's, for cancel): "move my Las Sobrinas booking to 22:00" / "I'm running 20 minutes late to Las

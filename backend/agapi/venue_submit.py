@@ -339,8 +339,11 @@ async def read_back(account: str, prepared_id: str, route: Optional[str] = None,
     uid = await end_user(account)
     if not uid:
         return {"ok": False, "error": {"code": "no_end_user", "message": "the venue booking service doesn't know this person yet"}}
-    r = await _call(account, OP.VENUE_SUBMIT_BOOKING, {"end_user": uid, "prepared_id": prepared_id, **({"route": route} if route else {}),
-                                                      **({"choices": dict(choices)} if choices else {})})
+    from agapi import agapi_route as AR, booking_request as BRQ
+    key = BRQ.manage_key("submit")   # P124 · this read-back's own request key (a read-back is never stored for replay)
+    with AR.act_key(key):
+        r = await _call(account, OP.VENUE_SUBMIT_BOOKING, {"end_user": uid, "prepared_id": prepared_id, **({"route": route} if route else {}),
+                                                          **({"choices": dict(choices)} if choices else {})})
     e = r.get("error") or {}
     if e.get("code") != ERR.APPROVAL_REQUIRED:
         res = r.get("result") or {}
@@ -365,7 +368,7 @@ async def read_back(account: str, prepared_id: str, route: Optional[str] = None,
     # DiverXO cancel: "I've sent you a link", none arrived). The yes is the in-app tap or a reply from their verified WhatsApp — only.
     # Sasha 258 · the card binds to AgAPI's OWN hash of these lines (CR 97: approval_required carries read_back_sha256)
     sha = d.get("read_back_sha256") or hashlib.sha256("\n".join(str(x) for x in lines).encode()).hexdigest()
-    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "sha256": sha}
+    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "sha256": sha, "idempotency_key": key}
 
 
 async def submit(account: str, held: dict, said: str) -> Dict[str, Any]:
@@ -412,7 +415,11 @@ async def submit(account: str, held: dict, said: str) -> Dict[str, Any]:
         approval = ap["approval_id"]
     route = {"route": "call"} if held.get("rung") == "agapi_call" else {}   # a phone booking: route "call" — Sasha 272: no call object
     picked = {"choices": dict(held["choices"])} if held.get("choices") else {}   # Sasha 329 · CR 161 · the answer, as it was read back
-    r = await _call(account, OP.VENUE_SUBMIT_BOOKING, {"end_user": uid, "prepared_id": pid, **route, **picked}, approval=approval)
+    # P124 · the approved send is ONE request: its key made once and kept on what's held, so a retry of this yes is the same key (the
+    # read-back it answers may have come under another body — the instruction's — so it is never that request's key)
+    from agapi import agapi_route as AR, booking_request as BRQ
+    with AR.act_key(held.setdefault("yes_key", BRQ.manage_key("submit"))):
+        r = await _call(account, OP.VENUE_SUBMIT_BOOKING, {"end_user": uid, "prepared_id": pid, **route, **picked}, approval=approval)
     if not r.get("ok"):
         return {"ok": False, "error": _err(r)}
     res = r.get("result") or {}
@@ -835,7 +842,10 @@ async def cancel_read_back(account: str, act_id: str) -> Dict[str, Any]:
     uid = await end_user(account)
     if not uid:
         return {"ok": False, "error": {"code": "no_end_user", "message": "the venue booking service doesn't know this person yet"}}
-    r = await _call(account, OP.VENUE_CANCEL_BOOKING, {"end_user": uid, "act_id": act_id})
+    from agapi import agapi_route as AR, booking_request as BRQ
+    key = BRQ.manage_key("cancel")   # P124 · this cancel's own key: kept with its read-back, sent again with the yes
+    with AR.act_key(key):
+        r = await _call(account, OP.VENUE_CANCEL_BOOKING, {"end_user": uid, "act_id": act_id})
     e = r.get("error") or {}
     res = r.get("result") or {}
     if r.get("ok") and str(res.get("status") or "") in ("not_allowed", "refused"):
@@ -855,7 +865,7 @@ async def cancel_read_back(account: str, act_id: str) -> Dict[str, Any]:
     if not rid or not lines:
         return {"ok": False, "error": {"code": "no_read_back", "message": "the service gave no read-back to ask them"}}
     # Sasha 314 · no link fallback (see read_back): the yes is the in-app tap or their verified WhatsApp reply
-    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "act_id": act_id,
+    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "act_id": act_id, "idempotency_key": key,
             **({"read_back_sha256": d["read_back_sha256"]} if d.get("read_back_sha256") else {})}
 
 
@@ -876,7 +886,10 @@ async def cancel_submit(account: str, held: dict, said: str) -> Dict[str, Any]:
         approval = await _approval(account, rid, said)
         if isinstance(approval, dict):
             return approval
-        r = await _call(account, OP.VENUE_CANCEL_BOOKING, {"end_user": uid, "act_id": act_id}, approval=approval)
+        from agapi import agapi_route as AR, booking_request as BRQ
+        # P124 · the read-back's own key (one held from before this change has none: its request is made now)
+        with AR.act_key(held.get("idempotency_key") or BRQ.manage_key("cancel")):
+            r = await _call(account, OP.VENUE_CANCEL_BOOKING, {"end_user": uid, "act_id": act_id}, approval=approval)
         if not r.get("ok"):
             return {"ok": False, "error": _err(r)}
         res = r.get("result") or {}
@@ -899,7 +912,10 @@ async def change_read_back(account: str, act_id: str, kind: str, **ask: Any) -> 
     if not uid:
         return {"ok": False, "error": {"code": "no_end_user", "message": "the venue booking service doesn't know this person yet"}}
     body = {"end_user": uid, "act_id": act_id, "kind": kind, **{k: v for k, v in ask.items() if v not in (None, "")}}
-    r = await _call(account, OP.VENUE_CHANGE_BOOKING, body)
+    from agapi import agapi_route as AR, booking_request as BRQ
+    key = BRQ.manage_key("change")   # P124 · this change's own key: kept with its read-back, sent again with the yes
+    with AR.act_key(key):
+        r = await _call(account, OP.VENUE_CHANGE_BOOKING, body)
     e = r.get("error") or {}
     res = r.get("result") or {}
     if e.get("code") == ERR.UNKNOWN_OPERATION:
@@ -917,7 +933,7 @@ async def change_read_back(account: str, act_id: str, kind: str, **ask: Any) -> 
     if not rid or not lines:
         return {"ok": False, "error": {"code": "no_read_back", "message": "the service gave no read-back to ask them"}}
     # Sasha 314 · no link fallback (see read_back)
-    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "act_id": act_id,
+    return {"ok": True, "end_user": uid, "read_back_id": rid, "lines": lines, "act_id": act_id, "idempotency_key": key,
             **({"read_back_sha256": d["read_back_sha256"]} if d.get("read_back_sha256") else {})}
 
 
@@ -939,7 +955,9 @@ async def change_submit(account: str, held: dict, said: str) -> Dict[str, Any]:
         # it. Sasha 306 · ALL of it (a stay's nights / check_in too): the whitelist (at, party, arrive) dropped a stay's nights
         ask = {k: v for k, v in (held.get("ask") or {}).items() if v not in (None, "")}
         body = {"end_user": uid, "act_id": act_id, "kind": held.get("kind") or "change", **ask}
-        r = await _call(account, OP.VENUE_CHANGE_BOOKING, body, approval=approval)
+        from agapi import agapi_route as AR, booking_request as BRQ
+        with AR.act_key(held.get("idempotency_key") or BRQ.manage_key("change")):   # P124 · the read-back's own key
+            r = await _call(account, OP.VENUE_CHANGE_BOOKING, body, approval=approval)
         if not r.get("ok"):
             return {"ok": False, "error": _err(r)}
         res = r.get("result") or {}

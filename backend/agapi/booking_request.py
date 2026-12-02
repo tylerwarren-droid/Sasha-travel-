@@ -34,7 +34,14 @@ MANDATE_S = 30 * 60   # agapi_mandate.BOOKING_MIN: the instruction approves its 
 
 
 def _key() -> str:
-    return "vsubmit_" + secrets.token_hex(16)
+    return manage_key("submit")
+
+
+def manage_key(what: str) -> str:
+    """P124 (CR, agapi #222: the venue acts dedupe by key) · a change's or a cancel's OWN key, made ONCE with its read-back and kept on
+    what's held: the read-back, the approved send and every retry carry it (AgAPI never stores a read-back for replay). A new read-back
+    is a new request, with a new key. what: "submit" | "change" | "cancel" (the submit's own request key is made here too)."""
+    return f"v{what}_" + secrets.token_hex(16)
 
 
 def body_of(held: Dict[str, Any], end_user: str) -> Dict[str, Any]:
@@ -75,4 +82,4 @@ def fingerprint(req: Dict[str, Any]) -> str:
     return json.dumps({"body": req["body"], "idempotency_key": req["idempotency_key"]}, sort_keys=True, ensure_ascii=False)
 
 
-__all__ = ["UNSENT", "MANDATE_S", "body_of", "request", "unsent", "pending", "fingerprint"]
+__all__ = ["UNSENT", "MANDATE_S", "body_of", "request", "unsent", "pending", "fingerprint", "manage_key"]

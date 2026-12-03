@@ -2226,6 +2226,8 @@ from agapi import s2_whatsapp as _WA, activity as _ACT   # noqa: E402 · CR 62 /
 TOOLS += _WA.tools() + _ACT.tools()
 from agapi import trip_planner as _TRIP   # noqa: E402 · T-1 · the trip planner's door: their words → AgAPI's trips.best
 TOOLS += _TRIP.tools()
+from products.luxury import flights as _FLIGHTS   # noqa: E402 · P201 · W-6 step 10: the off-season flight answer (offseason.deltas' route levels)
+TOOLS += _FLIGHTS.tools()
 BY_NAME.update({t["name"]: t for t in TOOLS})
 # Sasha 224 · CR 63's Keep + the photo capture: callable, but NOT in TOOLS (S1's list) — the model is given them only where the Keep
 # is on (agapi.keep_gate: /s2 always; /next only with SASHA_KEEP_S1=1 for the founder). S1 is exactly as before by default.
@@ -2255,6 +2257,7 @@ ACTS = ACTS | {"running_late", "change_booking", "cancel_booking"}   # Sasha 226
 STARTS = {"group_select", "group_book", "group_plan", "group_limits"}
 READS = READS | {"my_plans"}
 READS = READS | {"booking_fine_print"}   # Sasha 301 · reads the itinerary only
+READS = READS | {"flight_offseason"}   # P201 · offseason.deltas only
 
 
 def _act_bound_to(account: str, name: str) -> Optional[str]:

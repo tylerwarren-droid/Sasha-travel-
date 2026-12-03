@@ -35,7 +35,7 @@ class EveryDestinationByName(unittest.TestCase):
     def read(self, args):
         calls = []
 
-        async def deltas(a):
+        async def deltas(a, levels=R.PHASE1_LEVELS):   # P201: the reader takes the levels its caller may read
             calls.append(R.request_body(a))
             return agapi(R.request_body(a))
         with mock.patch.object(R, "deltas", deltas):
@@ -69,7 +69,7 @@ class EveryDestinationByName(unittest.TestCase):
         self.assertEqual(json.loads(J.tool_content(got["result"])), agapi({"level": "destination"})["result"])
 
     def test_a_failed_read_is_unread_never_absence(self):
-        async def down(a):
+        async def down(a, levels=R.PHASE1_LEVELS):
             return {"ok": False, "why": "timeout"}
         with mock.patch.object(R, "deltas", down):
             self.assertEqual(run(R.read({"level": "destination", R.NAMED: "Mauritius"})), {"ok": False, "why": "timeout"})

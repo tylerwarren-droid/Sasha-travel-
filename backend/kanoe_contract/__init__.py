@@ -1,10 +1,10 @@
 """GENERATED from AgAPI's spec/ (and offseason.deltas' level table, from its reader) by tools/contract/generate.py (CR 186) — DO NOT EDIT. Change the source, regenerate, bump the release.
-kanoe_contract 1.138.0 · AgAPI 1.138.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
+kanoe_contract 1.142.0 · AgAPI 1.142.0 · AD door kanoe-ad-door.1. Use OP.X / ERR.X / DOOR.X — never the string."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, TypedDict, Union  # noqa: F401
 
-CONTRACT_VERSION = "1.138.0"
+CONTRACT_VERSION = "1.142.0"
 
 
 class OP:
@@ -279,7 +279,7 @@ RULES: Dict[str, Dict[str, Any]] = {
     'money.claim_status': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None, 'approval': None},
     'money.flight_check': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'pacioli', 'errors': ['budget_exhausted', 'forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None, 'approval': None},
     'money.flight_claim': {'cls': 'act', 'idempotent': True, 'requires_approval': True, 'status_ok': [201, 200], 'cost_class': 'message', 'agent': 'austen', 'errors': ['already_completed', 'approval_consumed', 'approval_expired', 'approval_not_found', 'approval_required', 'approval_same_turn', 'approval_untrusted_origin', 'approval_void', 'budget_exhausted', 'forbidden', 'idempotency_conflict', 'idempotency_in_flight', 'idempotency_key_required', 'invalid_input', 'no_explicit_yes', 'not_found', 'rate_limited', 'unauthenticated', 'upstream_failed', 'upstream_refused', 'upstream_unreachable'], 'built_in': None, 'approval': {'header': 'AgAPI-Approval-Id', 'input': []}},
-    'offseason.deltas': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': None, 'approval': None, 'level_reads': {'destination': {'required': [], 'optional': ['destination_key']}, 'hotel': {'required': ['destination_key'], 'optional': ['hotel_id']}, 'stay': {'required': ['hotel_id', 'check_in', 'nights'], 'optional': ['destination_key']}}},
+    'offseason.deltas': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'magellan', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated', 'unknown_operation'], 'built_in': None, 'approval': None, 'level_reads': {'destination': {'required': [], 'optional': ['destination_key']}, 'hotel': {'required': ['destination_key'], 'optional': ['hotel_id']}, 'stay': {'required': ['hotel_id', 'check_in', 'nights'], 'optional': ['destination_key']}, 'route': {'required': [], 'optional': ['destination_key']}, 'route_midweek': {'required': [], 'optional': ['destination_key']}}},
     'outcomes.list': {'cls': 'read', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'read', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None, 'approval': None},
     'outcomes.mark_test': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'rate_limited', 'unauthenticated'], 'built_in': None, 'approval': None},
     'outcomes.record': {'cls': 'act', 'idempotent': False, 'requires_approval': False, 'status_ok': 200, 'cost_class': 'free', 'agent': 'austen', 'errors': ['forbidden', 'invalid_input', 'not_found', 'rate_limited', 'unauthenticated'], 'built_in': None, 'approval': None},
@@ -938,7 +938,7 @@ MoneyFlightClaimIn = TypedDict('MoneyFlightClaimIn', {"end_user": str, "case_id"
 MoneyFlightClaimOut = TypedDict('MoneyFlightClaimOut', {"case_id": str, "state": Literal['draft_only', 'filed', 'form_prepared'], "draft": List[Any], "outcome": Dict[str, Any], "evidence_id": str, "to": str, "say": str, "form_url": str, "fields": List[str]}, total=False)
 
 # offseason.deltas — input
-OffseasonDeltasIn = TypedDict('OffseasonDeltasIn', {"level": Literal['destination', 'hotel', 'stay'], "destination_key": Union[str, None], "hotel_id": Union[str, None], "check_in": Union[str, None], "nights": Union[int, None]}, total=False)
+OffseasonDeltasIn = TypedDict('OffseasonDeltasIn', {"level": Literal['destination', 'hotel', 'stay', 'route', 'route_midweek'], "destination_key": Union[str, None], "hotel_id": Union[str, None], "check_in": Union[str, None], "nights": Union[int, None]}, total=False)
 
 # offseason.deltas — output
 OffseasonDeltasItemWindowsHighParts = TypedDict('OffseasonDeltasItemWindowsHighParts', {"label": str, "from": str, "to": str}, total=False)
@@ -947,12 +947,18 @@ OffseasonDeltasItemWindowsLowParts = TypedDict('OffseasonDeltasItemWindowsLowPar
 OffseasonDeltasItemWindowsLow = TypedDict('OffseasonDeltasItemWindowsLow', {"label": str, "from": str, "to": str, "parts": List[OffseasonDeltasItemWindowsLowParts]}, total=False)
 OffseasonDeltasItemWindows = TypedDict('OffseasonDeltasItemWindows', {"high": OffseasonDeltasItemWindowsHigh, "low": OffseasonDeltasItemWindowsLow}, total=False)
 OffseasonDeltasItemStay = TypedDict('OffseasonDeltasItemStay', {"room_name_lang": Union[str, None], "room_name": str, "board": str, "refundable": Literal['yes', 'no'], "nights": int, "check_in_weekday": str, "adults": int, "children": int, "rooms": int, "high_check_in": str, "low_check_in": str, "room_type_id": Union[str, None], "rate_plan_id": Union[str, None]}, total=False)
+OffseasonDeltasItemRouteOrigin = TypedDict('OffseasonDeltasItemRouteOrigin', {"iata": str, "label": Union[str, None]}, total=False)
+OffseasonDeltasItemRouteDestination = TypedDict('OffseasonDeltasItemRouteDestination', {"seed_id": str, "label": str}, total=False)
+OffseasonDeltasItemRouteAirport = TypedDict('OffseasonDeltasItemRouteAirport', {"iata": str, "label": Union[str, None]}, total=False)
+OffseasonDeltasItemRoute = TypedDict('OffseasonDeltasItemRoute', {"origin": OffseasonDeltasItemRouteOrigin, "destination": OffseasonDeltasItemRouteDestination, "airport": OffseasonDeltasItemRouteAirport, "gateway": Union[bool, None]}, total=False)
+OffseasonDeltasItemFareWeekdays = TypedDict('OffseasonDeltasItemFareWeekdays', {"weekend": str, "midweek": str}, total=False)
+OffseasonDeltasItemFare = TypedDict('OffseasonDeltasItemFare', {"cabin": Literal['business', 'first', None], "stops_class": Literal['non_stop', 'connecting', None], "price_basis": Literal['per_person', 'whole_party', None], "depart_weekday": Literal['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', None], "weekdays": Union[None, OffseasonDeltasItemFareWeekdays], "trip_days": Union[int, None], "adults": Union[int, None]}, total=False)
 OffseasonDeltasItemClosure = TypedDict('OffseasonDeltasItemClosure', {"window": Literal['high', 'low'], "season": bool, "dates_checked": List[str]}, total=False)
 OffseasonDeltasItemObservationIds = TypedDict('OffseasonDeltasItemObservationIds', {"high": List[str], "low": List[str]}, total=False)
 OffseasonDeltasItemMeasuredAt = TypedDict('OffseasonDeltasItemMeasuredAt', {"high": str, "low": str}, total=False)
 OffseasonDeltasItemFreshness = TypedDict('OffseasonDeltasItemFreshness', {"state": Literal['fresh', 'near_decay'], "age_days": int, "shown_until": str}, total=False)
-OffseasonDeltasItem = TypedDict('OffseasonDeltasItem', {"kind": Literal['gap', 'closure', 'not_recent', 'not_measured'], "destination_key": str, "destination_name": str, "hotel_id": Union[str, None], "hotel_name": Union[str, None], "windows": Union[None, OffseasonDeltasItemWindows], "gap_percent": Union[int, None], "gap_basis": Literal['median_of_hotels', 'same_room', None], "hotels_counted": Union[int, None], "hotels_closed": Union[int, None], "stay": Union[None, OffseasonDeltasItemStay], "closure": Union[None, OffseasonDeltasItemClosure], "observation_ids": Union[None, OffseasonDeltasItemObservationIds], "measured_at": Union[None, OffseasonDeltasItemMeasuredAt], "freshness": Union[None, OffseasonDeltasItemFreshness], "last_measured_at": Union[str, None]}, total=False)
-OffseasonDeltasOut = TypedDict('OffseasonDeltasOut', {"level": Literal['destination', 'hotel', 'stay'], "as_of": str, "items": List[OffseasonDeltasItem]}, total=False)
+OffseasonDeltasItem = TypedDict('OffseasonDeltasItem', {"kind": Literal['gap', 'closure', 'not_recent', 'not_measured'], "destination_key": str, "destination_name": str, "hotel_id": Union[str, None], "hotel_name": Union[str, None], "windows": Union[None, OffseasonDeltasItemWindows], "gap_percent": Union[int, None], "gap_basis": Literal['median_of_hotels', 'same_room', 'lowest_fare', None], "hotels_counted": Union[int, None], "hotels_closed": Union[int, None], "stay": Union[None, OffseasonDeltasItemStay], "route": Union[None, OffseasonDeltasItemRoute], "fare": Union[None, OffseasonDeltasItemFare], "closure": Union[None, OffseasonDeltasItemClosure], "observation_ids": Union[None, OffseasonDeltasItemObservationIds], "measured_at": Union[None, OffseasonDeltasItemMeasuredAt], "freshness": Union[None, OffseasonDeltasItemFreshness], "last_measured_at": Union[str, None]}, total=False)
+OffseasonDeltasOut = TypedDict('OffseasonDeltasOut', {"level": Literal['destination', 'hotel', 'stay', 'route', 'route_midweek'], "as_of": str, "items": List[OffseasonDeltasItem]}, total=False)
 
 # outcomes.list — input
 OutcomesListIn = TypedDict('OutcomesListIn', {"from": str, "to": str, "limit": int}, total=False)

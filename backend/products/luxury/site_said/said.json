@@ -11,5 +11,16 @@
    "one": {"en": "{n} more hotel here isn't measured yet.", "es": "{n} hotel más aquí aún no está medido."},
    "other": {"en": "{n} more hotels here aren't measured yet.", "es": "{n} hoteles más aquí aún no están medidos."}
   }
+ },
+ "flight": {
+  "_": "DESIGN §4.2 (P112, EU, FINAL) · THE FLIGHT SENTENCES for offseason.deltas' route and route_midweek items, said by Sasha and Julia and (SF-1) printed by the site. {…} is the reader's own value; no amount, no vendor, no carrier. Each phrase is picked by ONE field. en only: §4.2 gives no Spanish (EU).",
+  "route": {"en": "{Cabin} round-trip fares from {from} to {to} started {gap}% lower in {low} than in {high}, flying {stops}, for {adults} adults leaving on a {weekday} and returning {days} days later. Measured on {measured}. These are starting fares; your own dates may differ."},
+  "route_midweek": {"en": "Leaving on a {midweek} instead of the {weekend} of the same week, {cabin} round-trip fares from {from} to {to} started {gap}% lower in {window}, flying {stops}, for {adults} adults returning {days} days later. Measured on {measured}. These are starting fares; your own dates may differ."},
+  "cabin": {"business": {"en": "business-class"}, "first": {"en": "first-class"}},
+  "first_basis": {"en": "First-class fares here are those found in a business-class search."},
+  "stops": {"non_stop": {"en": "non-stop"}, "connecting": {"en": "with a connection"}},
+  "gateway": {"en": "{destination}, flying into {airport}"},
+  "near_decay": {"en": "Measured {n} days ago. Fares move quickly; yours may differ."},
+  "not_recent": {"en": "Not measured recently."}
  }
 }

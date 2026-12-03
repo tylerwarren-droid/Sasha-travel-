@@ -415,6 +415,7 @@ SAYS = ("group_person_add", "group_confirm", "group_open", "prepare_trip", "chec
         "remember_name", "save_contact", "file_confirmation", "time_between", "add_to_trip", "save_for_later",   # Sasha 253 · said, no card
         "call_again",   # Sasha 269 · the act's own `say`
         "plan_trip",   # T-1 · the trip planner: AgAPI's read-back and itineraries, said
+        "flight_offseason",   # P201 · §4.2's flight sentences, said
         "booking_outcomes", "start_count",   # Sasha 324 · the founder's count, said (its `say`), no card
         "remove_saved_card",   # Sasha 327
         "group_upload", "group_limits", "group_plan", "group_invite_vault",
@@ -1054,7 +1055,7 @@ def phone_line(sent: bool, out: str) -> str:
 #: the fine print in markdown — "**Taberna Las Sobrinas:**" on screen). Their words are built from the itinerary's rows and his Keep.
 #: P121 · plan_trip too: every answer (a plan, a question, a refusal with its next step) is its own `say` — found live (P119): after
 #: "isn't switched on yet" the model offered places nobody measured and called get_total / get_trip.
-SAID_AS_GIVEN = ("booking_fine_print", "keep_note", "plan_trip")
+SAID_AS_GIVEN = ("booking_fine_print", "keep_note", "plan_trip", "flight_offseason")   # P201 · §4.2's words, never paraphrased
 
 
 def fine_print_line(tool: str, r: dict) -> str:

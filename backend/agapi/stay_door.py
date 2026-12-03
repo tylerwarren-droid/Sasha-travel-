@@ -12,10 +12,10 @@ The flow, in the contract's own order (stays.check MINTS the item_ref, so the tr
                    yes asked for.
   3 · stay_pay_link  their explicit yes, in a LATER turn → trips.payment_page {hold_id} → the link, never a price (Q93: the yes that
                    approves money is given on that page).
-  · stay_status    acts.status for the hold's intent → §4's outcome sentence. R-P1: TAAP's reference is never said.
-  9 · cancel_stay  trip.cancel {act_id} with no approval → AgAPI's read-back (whether it is free is AgAPI's answer, never a date compared
-                   here) → their yes in a later turn → approvals.in_app_tap, session kind "whatsapp" (venue_submit.whatsapp_tap, the one
-                   WhatsApp yes) → trip.cancel with that approval.
+  · stay_status    acts.status for the hold's intent → §4.5's outcome words. R-P1: TAAP's reference is never said.
+  9 · cancel_stay  refused BY NAME until AgAPI gives a door trip.cancel's read-back (CR, P183).
+Every word sent is DESIGN §4.5's (P178), exactly, filled only from the op's answer (W below). A step whose words need a fact AgAPI
+doesn't give Sasha yet is refused BY NAME (NEEDS): noted, logged, and §4.5's Unreachable words said — never a sentence around the gap.
 
 Every act's Idempotency-Key is made ONCE (agapi_route.act_key) and kept with the step, so a retry — a timeout, AgAPI's
 idempotency_in_flight while the seat reads — is the same act at AgAPI, never a second one. A NEW ask is a new key.
@@ -44,33 +44,71 @@ CHECK_FIELDS = [f for f in KC.REQUIRED["StaysCheckIn"] if f != "hotel_id"]   # w
 
 ASK = {"check_in": "Which night would you arrive?", "nights": "How many nights?", "adults": "How many adults?",
        "children": "Any children coming?", "rooms": "How many rooms?", "hotel_id": "Which hotel? Send me its page from the site."}
-REFUNDABLE = {"yes": "free cancellation", "no": "non-refundable", "unknown": "cancellation terms not read"}
-NOT_ON = ("That part of booking isn't switched on yet, so nothing was held, charged or booked. I've noted it for the team.")
-NOT_SENT = ("I couldn't reach the booking service just now, so nothing was held, charged or booked. Ask me again in a minute.")
-NOT_WHATSAPP = ("I can book a stay from your WhatsApp with me, where I know it's you. Nothing was held.")
-# §4 (EU 319) · the outcome sentences, reused — chosen by outcome.kind, then why
-OUTCOME = {
-    "booked": "You're booked. Your reservation number and the link to manage it are in the email we've sent you.",
-    "unknown": "We're confirming your booking with the hotel. Your payment is held, not taken, until it's settled, and we'll email you "
+
+# ── DESIGN §4.5 (P178, EU, 3 Dec 2026) · THE WHATSAPP BOOKING MESSAGES, exactly — filled only from the op's answer ────────────────
+W = {
+    "rates_head": "Here's what {hotel} has for {nights} from {from_}, {adults}, checked just now:",
+    "rate": "{n}. “{room}” (as listed){board}: {total}, taxes included{local}. {terms}",
+    "rates_tail": "Reply with the number of the one you'd like.",
+    "local": ", plus {tax} local tax paid at the hotel",
+    "free_until": "Free cancellation until {date}.",
+    "free_no_date": "Free cancellation; the deadline is confirmed before you pay.",
+    "terms_no": "Non-refundable.",
+    "terms_unknown": "Cancellation terms not stated.",
+    "none_left": "We've just checked: there are no rooms left for these dates.",
+    "min_stay": "This hotel requires at least {n} nights for these dates.",
+    "read_back": "To confirm: {hotel}, “{room}” (as listed){board}, {nights} from {from_} to {to}, {adults}. Total {total}, taxes "
+                 "included{local}. {terms} Reply YES to book it.",
+    "rb_terms_no": "This rate is non-refundable: once booked, you can't cancel it for a refund.",
+    "details": "Before I can book, I need your {fields}.",
+    "pay": "Thank you. Pay here to book it: {url}. You'll see the same total on that page, and nothing is booked until you pay. "
+           "This link is for you only.",
+    "AWAITING_PAYMENT": "Nothing is booked yet: the booking goes ahead once you've paid on the page I sent.",
+    "REQUESTED": "Your payment is held, not taken, while we book your room. This usually takes a few minutes; I'll message you here "
+                 "as soon as it's done.",
+    "UNKNOWN": "We're confirming your booking with the hotel. Your payment is held, not taken, until it's settled, and we'll email you "
                "within 3 days.",
-    "price_changed": "The price changed while we were booking, so nothing was booked and your card was not charged.",
     "gone": "The room went while we were booking. Nothing was booked and your card was not charged.",
+    "price_changed": "The price changed while we were booking, so nothing was booked and your card was not charged. Here is today's price.",
     "payment_declined": "Your payment didn't go through, so nothing was booked.",
     "refused": "The booking wasn't accepted. Nothing was booked and your card was not charged.",
-    "seat_unavailable": "We can't book right now. Nothing was booked; please try again shortly.",
-    "waiting": "Nothing is booked yet: the booking goes ahead once you've paid on the page I sent.",
+    "unreachable": "We can't book right now. Nothing was booked; please try again shortly.",
 }
-CANCEL_UNKNOWN = "We're confirming the cancellation with the hotel and will email you when it's done."
+NOT_WHATSAPP = "I can book a stay from your WhatsApp with me, where I know it's you. Nothing was held."
+FIELD_WORDS = {"given_name": "first name", "family_name": "surname", "email": "email address", "phone": "phone number"}
+BOARD = {"room_only": "room only", "breakfast": "breakfast", "half_board": "half board", "full_board": "full board",
+         "all_inclusive": "all inclusive"}   # §2's list in words; "unknown" omits the board phrase (§3.1)
+ORDER = {"yes": 0, "unknown": 1, "no": 2}   # §4.5: refundable first, then unknown, then non-refundable — each group in the order read
+#: ⛔ Steps whose words need a fact AgAPI doesn't give Sasha yet — refused BY NAME (nothing composed, the Unreachable words said, logged):
+NEEDS = {
+    "hotel_name": "stays.check's answer carries no hotel name (§4.5's rates offer and read-back name the hotel) — CR",
+    "check_out": "stays.check's answer carries no check-out date (§4.5's read-back says 'from … to …') — CR",
+    "reservation_number": "no op gives a door the booking's reservation number at CONFIRMED (§4.5 Confirmed) — CR, P183",
+    "cancel_read_back": "no door can obtain trip.cancel's read-back (§4.5 Cancel offered) — CR, P183",
+}
+_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _date(iso: str, weekday: bool = False) -> str:
+    """'17 Jan 2027' / 'Sun 17 Jan 2027' — AgAPI's date, written; no arithmetic."""
+    from datetime import date
+    d = date.fromisoformat(str(iso)[:10])
+    return (f"{_DAY[d.weekday()]} " if weekday else "") + f"{d.day} {_MON[d.month - 1]} {d.year}"
+
+
+def _n(k: int, one: str, many: str) -> str:
+    return f"{k} {one if int(k) == 1 else many}"
 
 
 # ── the transport: the venues family's AgAPI and its own key, as every Sasha booking call (venue_submit._call) ───────────────────
 
-async def _send(account: str, op: str, body: dict, key: Optional[str] = None, approval: Optional[str] = None) -> Dict[str, Any]:
+async def _send(account: str, op: str, body: dict, key: Optional[str] = None) -> Dict[str, Any]:
     from agapi import agapi_route as AR, venue_submit as VS
     if key is None:
-        return await VS._call(account, op, body, approval=approval)
+        return await VS._call(account, op, body)
     with AR.act_key(key):   # the key made ONCE for this step: a retry is the same act
-        return await VS._call(account, op, body, approval=approval)
+        return await VS._call(account, op, body)
 
 
 def _new_key(prefix: str, *parts: Any) -> str:
@@ -91,24 +129,26 @@ async def _kept(account: str) -> Dict[str, Any]:
 async def _keep(account: str, **steps: Any) -> None:
     from agapi import s2_memory as M
     kept = await _kept(account)
-    kept.update({k: v for k, v in steps.items()})
+    kept.update(steps)
     if not await M.put_kind(account, KIND, {k: v for k, v in kept.items() if v is not None}):
         raise RuntimeError("the booking step wasn't kept")   # never act on a step we couldn't keep
 
 
-async def _not_on(account: str, what: str) -> dict:
+async def _needs(account: str, *facts: str) -> dict:
+    """A step whose §4.5 words need a fact AgAPI doesn't give yet: refused BY NAME, noted, and the Unreachable words said (§4.5: a
+    state with no row is sent as those words and logged) — never a sentence composed around the gap."""
     from agapi import s2_home as HOME   # the ONE "not yet" writer, so "noted" is true
-    await HOME.note(account, f"booking a stay on WhatsApp: {what}")
-    return {"status": "not_built", "noted": True, "say": NOT_ON}
+    for f in facts:
+        log.warning("[stay_door] refused by name: %s", NEEDS[f])
+    await HOME.note(account, "booking a stay on WhatsApp needs: " + "; ".join(NEEDS[f] for f in facts))
+    return {"status": "not_built", "needs": list(facts), "say": W["unreachable"]}
 
 
-def _failed(account: str, r: dict) -> Optional[dict]:
+def _refused(r: dict) -> dict:
+    """AgAPI refused or didn't answer: §4.5's Unreachable words (a refusal with its own row is handled where it occurs); logged."""
     e = KC.refusal(r)
-    if e.get("code") == ERR.UNKNOWN_OPERATION:
-        return None   # the caller notes it (not built)
-    return {"status": "refused" if e.get("message") and e.get("code") not in ("timeout", "unreachable", "not_configured") else "not_sent",
-            "code": e.get("code"), "say": e["message"] if e.get("code") not in ("timeout", "unreachable", "not_configured") and e.get("message")
-            else NOT_SENT}
+    log.warning("[stay_door] AgAPI refused %s (%s)", e.get("code"), e.get("rule"))
+    return {"status": "refused", "code": e.get("code"), "rule": e.get("rule"), "say": W["unreachable"]}
 
 
 def _money(m: Optional[dict]) -> str:
@@ -125,14 +165,34 @@ def hotel_of(said: str) -> Optional[str]:
     return s or None
 
 
+def _board(r: dict) -> str:
+    return f", {BOARD[r['board']]}" if r.get("board") in BOARD else ""
+
+
+def _local(r: dict) -> str:
+    return W["local"].format(tax=_money(r["local_tax"])) if _money(r.get("local_tax")) else ""
+
+
+def _terms(r: dict) -> str:
+    if r.get("refundable") == "yes":
+        return W["free_until"].format(date=_date(r["free_until_date"])) if r.get("free_until_date") else W["free_no_date"]
+    return W["terms_no"] if r.get("refundable") == "no" else W["terms_unknown"]
+
+
+def ordered(rates: List[dict]) -> List[dict]:
+    return sorted(rates, key=lambda r: ORDER.get(str(r.get("refundable")), 1))   # stable: each group in the order read
+
+
 def rate_line(i: int, r: dict) -> str:
-    room = f"“{r['room_name']}”" if r.get("room_name") else "A room"
-    board = "" if r.get("board") in (None, "unknown") else f", {str(r['board']).replace('_', ' ')}"
-    terms = REFUNDABLE.get(str(r.get("refundable")), REFUNDABLE["unknown"])
-    if r.get("refundable") == "yes" and r.get("free_until_date"):
-        terms += f" until {r['free_until_date']}"
-    total = _money(r.get("total"))
-    return f"{i}. {room}{board}, {terms}" + (f", {total} in total" if total else "") + "."
+    return W["rate"].format(n=i, room=r.get("room_name") or "", board=_board(r), total=_money(r.get("total")), local=_local(r),
+                            terms=_terms(r))
+
+
+def offer(res: dict, body: dict) -> str:
+    rates = ordered(list(res.get("rates") or []))
+    head = W["rates_head"].format(hotel=res["hotel_name"], nights=_n(body["nights"], "night", "nights"),
+                                  from_=_date(body["check_in"], weekday=True), adults=_n(body["adults"], "adult", "adults"))
+    return " ".join([head] + [rate_line(i + 1, r) for i, r in enumerate(rates)] + [W["rates_tail"]])
 
 
 # ── 1 · the live rates ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -147,26 +207,29 @@ async def check_stay(ctx, a: dict) -> dict:
     body = {"hotel_id": hotel, **{f: a[f] for f in CHECK_FIELDS}, "profile": PROFILE}
     kept = (await _kept(ctx.account)).get("check") or {}
     key = kept["key"] if kept.get("body") == body and kept.get("pending") else _new_key("stays", ctx.account, body)
-    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None, cancel=None)
+    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None)
     r = await _send(ctx.account, OP.STAYS_CHECK, body, key)
     if not r.get("ok"):
-        e = KC.refusal(r)
-        if e.get("code") == ERR.IDEMPOTENCY_IN_FLIGHT:   # the seat is still reading: the SAME key next time (I12 → I9)
+        if KC.refusal(r).get("code") == ERR.IDEMPOTENCY_IN_FLIGHT:   # the seat is still reading: the SAME key next time (I12 → I9)
             return {"status": "checking", "say": "I'm still checking the hotel's live rates. Ask me again in a minute."}
-        return _failed(ctx.account, r) or await _not_on(ctx.account, "live rates")
+        return _refused(r)
     res = r.get("result") or {}
-    rates = list(res.get("rates") or [])
-    await _keep(ctx.account, check={"key": key, "body": body, "item_ref": res.get("item_ref"),
-                                    "rates": [{"observation_id": x.get("observation_id"), "line": rate_line(i + 1, x)} for i, x in enumerate(rates)]})
+    rates = ordered(list(res.get("rates") or []))
+    await _keep(ctx.account, check={"key": key, "body": body, "item_ref": res.get("item_ref"), "hotel_name": res.get("hotel_name"),
+                                    "check_out": res.get("check_out"), "rates": rates})   # both: CR's to add to stays_check_out (NEEDS)
     if res.get("recheck") == "min_stay" and res.get("min_stay_nights_read"):
-        return {"status": "min_stay", "say": f"The hotel only takes stays of {res['min_stay_nights_read']} nights or more for those dates."}
-    if res.get("availability") != "available" or not rates:
-        return {"status": "no_rates", "say": "The hotel has nothing to book for those dates."}
-    lines = [rate_line(i + 1, x) for i, x in enumerate(rates)]
-    return {"status": "rates", "rates": lines, "say": "Here's what the hotel has right now: " + " ".join(lines) + " Which would you like?"}
+        return {"status": "min_stay", "say": W["min_stay"].format(n=res["min_stay_nights_read"])}
+    if res.get("availability") == "sold_out" or res.get("recheck") == "gone" or (res.get("availability") == "available" and not rates):
+        return {"status": "none_left", "say": W["none_left"]}
+    if res.get("availability") != "available":
+        log.warning("[stay_door] stays.check availability %s: no §4.5 row", res.get("availability"))
+        return {"status": "refused", "say": W["unreachable"]}
+    if not res.get("hotel_name"):
+        return await _needs(ctx.account, "hotel_name")
+    return {"status": "rates", "say": offer(res, body)}
 
 
-# ── 2 · the pick → the trip (door form) → the hold's read-back ───────────────────────────────────────────────────────────────────
+# ── 2 · the pick → the trip (door form) → the hold → §4.5's read-back ────────────────────────────────────────────────────────────
 
 async def hold_stay(ctx, a: dict) -> dict:
     from agapi import venue_submit as VS
@@ -175,28 +238,39 @@ async def hold_stay(ctx, a: dict) -> dict:
     try:
         pick = rates[int(a.get("rate")) - 1]
     except (TypeError, ValueError, IndexError):
-        return {"status": "ask", "missing": "rate", "say": "Which of the rates would you like? Check the hotel again first if I haven't."}
+        return {"status": "ask", "missing": "rate", "say": W["rates_tail"]}
     d = VS.door()
     if not d or d.get("kind") != "whatsapp":
         return {"status": "not_sent", "say": NOT_WHATSAPP}
     eu = await VS.end_user(ctx.account)
     if not eu:
-        return {"status": "not_sent", "say": NOT_SENT}
+        return {"status": "not_sent", "say": W["unreachable"]}
     o = await _send(ctx.account, OP.TRIPS_OPEN_GUEST, {"door": {"person_ref": eu, "wa_id": d["wa_id"]}, "item_ref": item},
                     "opengst_" + item)   # one T per item at AgAPI and at Sasha: the item_ref IS the key
     if not o.get("ok"):
-        return _failed(ctx.account, o) or await _not_on(ctx.account, "opening the trip")
+        e = KC.refusal(o)
+        if e.get("rule") == "details_not_given" and (e.get("details") or {}).get("missing"):   # P164: their account lacks a detail
+            fields = [FIELD_WORDS[f] for f in e["details"]["missing"] if f in FIELD_WORDS]
+            return {"status": "details_not_given", "say": W["details"].format(fields=" and ".join(fields))}
+        return _refused(o)
     eu = (o.get("result") or {}).get("end_user") or eu
     item_in = {"kind": "stay", "ref": item, "nights": int(check["body"]["nights"]), "observation_id": pick["observation_id"]}
     key = "hold_" + hashlib.sha256(f"{item}|{pick['observation_id']}".encode()).hexdigest()[:32]   # this pick, once
     h = await _send(ctx.account, OP.TRIP_HOLD, {"end_user": eu, "items": [item_in]}, key)
     if not h.get("ok"):
-        return _failed(ctx.account, h) or await _not_on(ctx.account, "holding the room")
+        return _refused(h)
     res = h.get("result") or {}
-    lines = [str(x) for x in ((res.get("read_back") or {}).get("lines") or [])]
-    await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item, "trip_ref":
-                                   (o.get("result") or {}).get("trip_ref"), "lines": lines, "at": ctx.started.isoformat()}, cancel=None)
-    return {"status": "read_back", "read_back": lines, "say": " ".join(lines) + " Shall I send you the page to pay and book it?"}
+    await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item,
+                                   "at": ctx.started.isoformat()})
+    gaps = [f for f in ("hotel_name", "check_out") if not check.get(f)]
+    if gaps:
+        return await _needs(ctx.account, *gaps)
+    b = check["body"]
+    terms = W["rb_terms_no"] if pick.get("refundable") == "no" else _terms(pick)
+    return {"status": "read_back", "say": W["read_back"].format(
+        hotel=check["hotel_name"], room=pick.get("room_name") or "", board=_board(pick), nights=_n(b["nights"], "night", "nights"),
+        from_=_date(b["check_in"], weekday=True), to=_date(check["check_out"], weekday=True), adults=_n(b["adults"], "adult", "adults"),
+        total=_money(res.get("total")), local=_local(pick), terms=terms)}
 
 
 # ── 3 · their yes → the one payment page's link ──────────────────────────────────────────────────────────────────────────────────
@@ -205,85 +279,55 @@ async def stay_pay_link(ctx, a: dict) -> dict:
     from agapi.v0 import explicit_yes
     hold = (await _kept(ctx.account)).get("hold") or {}
     if not hold.get("hold_id"):
-        return {"status": "nothing_held", "say": "There's nothing held to pay for yet. Pick a rate first."}
+        return {"status": "nothing_held", "say": W["rates_tail"]}
     if hold.get("at", "") >= ctx.started.isoformat() or not explicit_yes(getattr(ctx, "user_said", "") or ""):
-        return {"status": "ask", "say": "Shall I send you the page to pay and book it? Say yes when you're ready."}
+        return {"status": "ask", "say": "Reply YES to book it."}
     r = await _send(ctx.account, OP.TRIPS_PAYMENT_PAGE, {"hold_id": hold["hold_id"]})
     if not r.get("ok"):
-        return _failed(ctx.account, r) or await _not_on(ctx.account, "the payment page")
+        return _refused(r)
     url = (r.get("result") or {}).get("payment_url")
-    return {"status": "link", "open": url, "button": {"label": "Pay and book", "link": url},
-            "say": f"Here's the page to pay and book it: {url} Nothing is booked until you've paid there."}
+    return {"status": "link", "open": url, "say": W["pay"].format(url=url)}
 
 
-# ── · the outcome, asked ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── · the outcome ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def outcome_say(o: dict) -> str:
+def outcome_say(o: dict) -> Optional[str]:
+    """§4.5 by outcome.kind, then why. CONFIRMED → None: its words need the reservation number (refused by name). R-P1: TAAP's
+    reference is never said."""
     k = str(o.get("kind") or "")
-    if k == "CONFIRMED":
-        return OUTCOME["booked"]   # R-P1: outcome.reference (TAAP's) is never said
-    if k == "UNKNOWN":
-        return OUTCOME["unknown"]
-    if k in ("FAILED", "REFUSED"):
-        return OUTCOME[o.get("why") or "seat_unavailable"]
-    return OUTCOME["waiting"]
+    if k in ("AWAITING_PAYMENT", "REQUESTED", "UNKNOWN"):
+        return W[k]
+    if k in ("FAILED", "REFUSED") and o.get("why") in ("gone", "price_changed", "payment_declined", "refused"):
+        return W[o["why"]]
+    if k != "CONFIRMED":
+        if k not in ("FAILED", "REFUSED", "UNREACHABLE"):
+            log.warning("[stay_door] outcome %s has no §4.5 row", k)
+        return W["unreachable"]
+    return None
 
 
 async def stay_status(ctx, a: dict) -> dict:
     hold = (await _kept(ctx.account)).get("hold") or {}
     if not hold.get("intent_id"):
-        return {"status": "nothing_held", "say": "I don't have a stay booking in progress for you."}
+        return {"status": "nothing_held", "say": W["rates_tail"]}
     r = await _send(ctx.account, OP.ACTS_STATUS, {"intent_id": hold["intent_id"]})
     if not r.get("ok"):
-        return _failed(ctx.account, r) or await _not_on(ctx.account, "the booking's status")
+        return _refused(r)
     acts = list((r.get("result") or {}).get("acts") or [])
-    last = acts[-1] if acts else {}
-    if last.get("act_id"):
-        await _keep(ctx.account, hold={**hold, "act_id": last["act_id"]})
-    return {"status": str((last.get("outcome") or {}).get("kind") or "waiting").lower(), "say": outcome_say(last.get("outcome") or {})}
+    o = (acts[-1] if acts else {}).get("outcome") or {"kind": "AWAITING_PAYMENT"}
+    said = outcome_say(o)
+    if said is None:   # CONFIRMED: §4.5's words need the reservation number, which no op gives a door yet (CR, P183)
+        out = await _needs(ctx.account, "reservation_number")
+        return {**out, "status": "confirmed", "say": "Your booking is confirmed, and its details are in the email we've sent you."}
+    return {"status": str(o.get("kind")).lower(), "say": said,
+            **({"next": "check_stay"} if o.get("why") == "price_changed" else {})}   # §4.5: followed by a new rates offer
 
 
-# ── 9 · cancel: AgAPI's read-back, then their yes on WhatsApp ────────────────────────────────────────────────────────────────────
+# ── 9 · cancel: refused by name until AgAPI gives a door its read-back (CR, P183) ────────────────────────────────────────────────
 
 async def cancel_stay(ctx, a: dict) -> dict:
-    from agapi import venue_submit as VS
-    from agapi.v0 import explicit_yes
-    kept = await _kept(ctx.account)
-    hold, held = kept.get("hold") or {}, kept.get("cancel") or {}
-    act = hold.get("act_id")
-    if not act:
-        return {"status": "nothing_booked", "say": "I don't have a booked stay of yours to cancel. Ask me how your booking is first."}
-    if held.get("read_back_id") and held.get("at", "") < ctx.started.isoformat():   # a read-back already said: this turn is the answer
-        said = getattr(ctx, "user_said", "") or ""
-        if not explicit_yes(said, act_kind="cancel"):
-            return {"status": "ask", "say": "Cancelling needs your yes. Shall I cancel it?"}
-        d = VS.door()
-        if not d or d.get("kind") != "whatsapp":
-            return {"status": "not_sent", "say": NOT_WHATSAPP}
-        t = await VS.whatsapp_tap(ctx.account, held["read_back_id"], held.get("read_back_sha256") or "")
-        if not t.get("ok"):
-            return {"status": "not_sent", "code": t["error"]["code"], "say": t["error"]["message"]}
-        r = await _send(ctx.account, OP.TRIP_CANCEL, {"act_id": act}, held["key"], approval=t.get("approval_id"))
-        await _keep(ctx.account, cancel=None)
-        if not r.get("ok"):
-            return _failed(ctx.account, r) or await _not_on(ctx.account, "cancelling")
-        o = (r.get("result") or {}).get("outcome") or {}
-        if o.get("kind") == "CONFIRMED":
-            return {"status": "cancelled", "say": "Cancelled. Your refund is on its way back to your card; banks take 5–7 working days."}
-        return {"status": "confirming", "say": CANCEL_UNKNOWN}
-    key = _new_key("cancel", ctx.account, act)
-    r = await _send(ctx.account, OP.TRIP_CANCEL, {"act_id": act}, key)   # no approval: AgAPI answers with its read-back
-    e = KC.refusal(r) if not r.get("ok") else {}
-    if r.get("ok") or e.get("code") != ERR.APPROVAL_REQUIRED:
-        return (_failed(ctx.account, r) or await _not_on(ctx.account, "cancelling")) if not r.get("ok") else \
-            {"status": "not_sent", "say": "The booking service didn't ask for your yes, so I've stopped there."}
-    det = e.get("details") or {}
-    lines = [str(x) for x in ((det.get("read_back") or {}).get("lines") or det.get("lines") or [])]
-    if not det.get("read_back_id") or not lines:
-        return {"status": "not_sent", "say": "The booking service gave me nothing to read back to you, so nothing was cancelled."}
-    await _keep(ctx.account, cancel={"read_back_id": det["read_back_id"], "read_back_sha256": det.get("read_back_sha256"), "key": key,
-                                     "at": ctx.started.isoformat()})
-    return {"status": "read_back", "read_back": lines, "say": " ".join(lines) + " Shall I cancel it?"}
+    out = await _needs(ctx.account, "cancel_read_back")
+    return {**out, "say": "I can't cancel it from here yet, so nothing was cancelled. I've noted it for the team."}
 
 
 # ── the tools ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

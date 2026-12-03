@@ -108,71 +108,106 @@ class StayDoor(unittest.TestCase):
                 VS.WA.reset(tok)
         return asyncio.run(go())
 
-    # ── steps 1–3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-    def test_the_hotel_link_to_the_live_rates_in_agapis_own_fields(self):
+    # ── §4.5's words, filled only from the op's answer ─────────────────────────────────────────────────────────────────────────
+    def test_the_rates_offer_is_section_4_5_exactly_refundable_first(self):
+        res = {"hotel_name": "Testhotel", "rates": [RATES[1], {**RATES[0], "local_tax": {"amount_minor": 1200, "currency": "EUR"}},
+                                                    {**RATES[0], "refundable": "unknown", "room_name": "Loft Testmar", "board": "unknown"}]}
+        self.assertEqual(SD.offer(res, {"nights": 3, "check_in": "2037-11-08", "adults": 2}),
+                         "Here's what Testhotel has for 3 nights from Sun 8 Nov 2037, 2 adults, checked just now: "
+                         "1. “Suite Testmar” (as listed), breakfast: €1240.00, taxes included, plus €12.00 local tax paid at the hotel. "
+                         "Free cancellation until 1 Nov 2037. "
+                         "2. “Loft Testmar” (as listed): €1240.00, taxes included. Cancellation terms not stated. "
+                         "3. “Room Testmar” (as listed), room only: €990.00, taxes included. Non-refundable. "
+                         "Reply with the number of the one you'd like.")
+        self.assertEqual(SD._terms({**RATES[0], "free_until_date": None}), "Free cancellation; the deadline is confirmed before you pay.")
+
+    def test_none_left_and_min_stay_are_section_4_words(self):
+        self.fake.answers["stays.check"] = [ok({"item_ref": ITEM, "measured_at": "x", "availability": "sold_out", "rates": [], "recheck": "gone",
+                                                "min_stay_nights_read": None, "compared_to": None}),
+                                            ok({"item_ref": ITEM, "measured_at": "x", "availability": "available", "rates": [],
+                                                "recheck": "min_stay", "min_stay_nights_read": 4, "compared_to": None})]
+        self.assertEqual(self.turn(SD.check_stay, CHECK)["say"], "We've just checked: there are no rooms left for these dates.")
+        self.assertEqual(self.turn(SD.check_stay, {**CHECK, "nights": 2})["say"], "This hotel requires at least 4 nights for these dates.")
+
+    def test_today_the_rates_offer_is_refused_by_name_stays_check_gives_no_hotel_name(self):
         r = self.turn(SD.check_stay, CHECK)
-        self.assertEqual(r["status"], "rates")
+        self.assertEqual((r["status"], r["needs"], r["say"]), ("not_built", ["hotel_name"], SD.W["unreachable"]))
+        self.assertIn("no hotel name", self.noted[0])
         sent = self.fake.of("stays.check")[0]
         self.assertEqual(sent["body"], {"hotel_id": "h1234567", "check_in": "2037-11-08", "nights": 3, "adults": 2, "children": 0,
                                         "rooms": 1, "profile": "luxuryoffseason"})   # Q96 · the site's /h/<id> is stays.check's hotel_id
-        self.assertIn("1. “Suite Testmar”, breakfast, free cancellation until 2037-11-01, €1240.00 in total.", r["say"])
-        self.assertIn("2. “Room Testmar”, room only, non-refundable, €990.00 in total.", r["say"])
 
     def test_a_missing_detail_is_asked_never_defaulted(self):
         r = self.turn(SD.check_stay, {k: v for k, v in CHECK.items() if k != "children"})
         self.assertEqual((r["status"], r["missing"]), ("ask", "children"))
         self.assertEqual(self.fake.seen, [])
 
-    def test_pick_opens_the_trip_by_the_door_form_then_holds_and_reads_back(self):
+    def _with_facts(self):
+        """stays.check's answer as §4.5 needs it — hotel_name and check_out, which CR adds (NEEDS) — so the words can be proved."""
+        self.fake.answers["stays.check"][1]["result"].update({"hotel_name": "Testhotel", "check_out": "2037-11-11"})
+
+    def test_pick_opens_the_trip_by_the_door_form_then_holds_and_reads_back_in_section_4_5_words(self):
+        self._with_facts()
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1})
-        self.assertEqual(r["status"], "read_back")
-        self.assertEqual(r["say"], "Testhotel, 3 nights from Sun 8 Nov 2037, 2 adults. Total €1,240.00. Free cancellation until 1 Nov 2037. "
-                                   "Shall I send you the page to pay and book it?")
+        self.assertEqual(r["say"], "To confirm: Testhotel, “Suite Testmar” (as listed), breakfast, 3 nights from Sun 8 Nov 2037 to Wed 11 Nov 2037, "
+                                   "2 adults. Total €1240.00, taxes included. Free cancellation until 1 Nov 2037. Reply YES to book it.")
         og = self.fake.of("trips.open_guest")[0]
         self.assertEqual(og["body"], {"door": {"person_ref": "usr_w5", "wa_id": WA["wa_id"]}, "item_ref": ITEM})   # Q79: AgAPI checks it
         self.assertEqual(og["headers"]["idempotency-key"], "opengst_" + ITEM)
         hold = self.fake.of("trip.hold")[0]
         self.assertEqual(hold["body"], {"end_user": "usr_w5", "items": [{"kind": "stay", "ref": ITEM, "nights": 3,
                                                                           "observation_id": RATES[0]["observation_id"]}]})
-        self.assertNotIn("travellers", hold["body"])   # a stay's person is the end_user (1.3): no traveller fields again
         self.assertNotIn("agapi-approval-id", hold["headers"])
 
+    def test_a_non_refundable_read_back_says_so_always(self):
+        self._with_facts()
+        self.turn(SD.check_stay, CHECK)
+        r = self.turn(SD.hold_stay, {"rate": 2})   # ordered: the non-refundable rate is second
+        self.assertIn("This rate is non-refundable: once booked, you can't cancel it for a refund. Reply YES to book it.", r["say"])
+
+    def test_today_the_read_back_is_refused_by_name_but_the_hold_is_made(self):
+        self.fake.answers["stays.check"][1]["result"]["hotel_name"] = "Testhotel"
+        self.turn(SD.check_stay, CHECK)
+        r = self.turn(SD.hold_stay, {"rate": 1})
+        self.assertEqual((r["status"], r["needs"]), ("not_built", ["check_out"]))
+        self.assertEqual(len(self.fake.of("trip.hold")), 1)
+
+    def test_details_not_given_names_exactly_the_missing_fields(self):
+        self._with_facts()
+        self.fake.answers["trips.open_guest"] = no(409, "upstream_refused", "x", {"rule": "details_not_given", "missing": ["given_name", "phone"]})
+        self.turn(SD.check_stay, CHECK)
+        self.assertEqual(self.turn(SD.hold_stay, {"rate": 1})["say"], "Before I can book, I need your first name and phone number.")
+        self.assertEqual(self.fake.of("trip.hold"), [])
+
     def test_only_on_whatsapp_where_the_number_proves_who(self):
+        self._with_facts()
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1}, wa=False)
         self.assertEqual(r["say"], SD.NOT_WHATSAPP)
         self.assertEqual(self.fake.of("trips.open_guest") + self.fake.of("trip.hold"), [])
 
-    def test_the_link_waits_for_a_later_yes_and_is_never_sent_while_agapi_hasnt_built_it(self):
-        self.turn(SD.check_stay, CHECK)
-        self.turn(SD.hold_stay, {"rate": 1})
-        self.assertEqual(self.turn(SD.stay_pay_link, said="hmm, what's the total?")["status"], "ask")
-        r = self.turn(SD.stay_pay_link, said="Yes, book it")
-        # trips.payment_page is published but marked not built in AgAPI #227's contract: the package refuses to build it, nothing is sent
-        self.assertEqual((r["status"], r["say"]), ("not_built", SD.NOT_ON))
-        self.assertEqual(self.fake.of("trips.payment_page"), [])
-        self.assertEqual(self.noted, ["booking a stay on WhatsApp: the payment page"])
-
-    def test_the_link_when_agapi_has_it_is_a_link_never_a_price(self):
-        import kanoe_contract as KC
-        self.fake.answers["trips.payment_page"] = ok({"hold_id": "hld_w5", "payment_url": "https://pay.invalid/hld_w5",
+    def test_the_payment_link_after_a_later_yes_built_in_227(self):
+        self._with_facts()
+        self.fake.answers["trips.payment_page"] = ok({"hold_id": "hld_w5", "payment_url": "https://luxuryoffseason.vercel.app/pay/TOKEN",
                                                       "expires_at": "2037-01-01T01:00:00Z"})
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
-        with mock.patch.dict(KC.RULES, {"trips.payment_page": {**KC.RULES["trips.payment_page"], "built_in": None}}):
-            r = self.turn(SD.stay_pay_link, said="Yes")
-        self.assertEqual(r["say"], "Here's the page to pay and book it: https://pay.invalid/hld_w5 Nothing is booked until you've paid there.")
-        self.assertEqual(self.fake.of("trips.payment_page")[0]["body"], {"hold_id": "hld_w5"})
-        self.assertNotRegex(r["say"], r"€|\d+[.,]\d\d")
+        self.assertEqual(self.turn(SD.stay_pay_link, said="hmm, what's the total?")["status"], "ask")
+        self.assertEqual(self.fake.of("trips.payment_page"), [])
+        r = self.turn(SD.stay_pay_link, said="YES")
+        self.assertEqual(r["say"], "Thank you. Pay here to book it: https://luxuryoffseason.vercel.app/pay/TOKEN. You'll see the same total "
+                                   "on that page, and nothing is booked until you pay. This link is for you only.")
+        sent = self.fake.of("trips.payment_page")[0]
+        self.assertEqual(sent["body"], {"hold_id": "hld_w5"})
+        self.assertNotIn("idempotency-key", sent["headers"])   # a read
 
     # ── keys made once ──────────────────────────────────────────────────────────────────────────────────────────────────────────
     def test_the_seat_still_reading_is_the_same_key_next_time_and_a_new_ask_is_a_new_key(self):
         first = self.fake.answers["stays.check"]
-        self.fake.answers["stays.check"] = [no(409, "idempotency_in_flight", "in flight", {"retry_after_s": 20}), first,
-                                            first]
+        self.fake.answers["stays.check"] = [no(409, "idempotency_in_flight", "in flight", {"retry_after_s": 20}), first, first]
         self.assertEqual(self.turn(SD.check_stay, CHECK)["status"], "checking")
-        self.assertEqual(self.turn(SD.check_stay, CHECK)["status"], "rates")
+        self.turn(SD.check_stay, CHECK)
         self.turn(SD.check_stay, {**CHECK, "nights": 4})
         k = [s["headers"]["idempotency-key"] for s in self.fake.of("stays.check")]
         self.assertEqual(k[0], k[1])
@@ -180,74 +215,37 @@ class StayDoor(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9_-]{16,128}", x) for x in k))
 
     def test_the_same_pick_again_is_the_same_hold_at_agapi(self):
+        self._with_facts()
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
         self.turn(SD.hold_stay, {"rate": 1})
-        k = {s["headers"]["idempotency-key"] for s in self.fake.of("trip.hold")}
-        self.assertEqual(len(k), 1)
+        self.assertEqual(len({s["headers"]["idempotency-key"] for s in self.fake.of("trip.hold")}), 1)
 
-    # ── the outcome, and cancel ─────────────────────────────────────────────────────────────────────────────────────────────────
-    def test_booked_is_said_by_section_4_and_taaps_reference_never(self):
+    # ── the outcome, and what waits on CR (P183) ────────────────────────────────────────────────────────────────────────────────
+    def test_each_outcome_is_section_4_5_and_taaps_reference_never(self):
+        W = SD.W
+        for o, said in (({"kind": "AWAITING_PAYMENT"}, W["AWAITING_PAYMENT"]), ({"kind": "REQUESTED"}, W["REQUESTED"]),
+                        ({"kind": "UNKNOWN"}, W["UNKNOWN"]), ({"kind": "FAILED", "why": "gone"}, W["gone"]),
+                        ({"kind": "REFUSED", "why": "refused"}, W["refused"]), ({"kind": "FAILED", "why": "payment_declined"}, W["payment_declined"]),
+                        ({"kind": "FAILED", "why": "seat_unavailable"}, W["unreachable"]), ({"kind": "FAILED"}, W["unreachable"]),
+                        ({"kind": "UNREACHABLE"}, W["unreachable"])):
+            self.assertEqual(SD.outcome_say(o), said, o)
+        self.assertIsNone(SD.outcome_say({"kind": "CONFIRMED", "reference": REF}))
+
+    def test_confirmed_is_refused_by_name_until_a_door_can_read_the_reservation_number(self):
+        self._with_facts()
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
         r = self.turn(SD.stay_status)
-        self.assertEqual(r["say"], SD.OUTCOME["booked"])
+        self.assertEqual((r["status"], r["needs"]), ("confirmed", ["reservation_number"]))
         self.assertNotIn(REF, json.dumps(r))
         self.assertEqual(self.fake.of("acts.status")[0]["body"], {"intent_id": "int_w5"})
-        self.assertEqual(SD.outcome_say({"kind": "FAILED"}), SD.OUTCOME["seat_unavailable"])
-        self.assertEqual(SD.outcome_say({"kind": "REFUSED", "why": "gone"}), SD.OUTCOME["gone"])
 
-    def test_cancel_today_the_contract_sends_no_cancel_without_an_approval_so_nothing_is_read_back_or_cancelled(self):
-        # ⛔ CR finding: trip.cancel's read-back comes in AgAPI's approval_required answer, but #227's contract refuses to BUILD an
-        # approval-gated act without an approval — so no door can ask for it. Said plainly; nothing is sent, nothing cancelled.
-        self.turn(SD.check_stay, CHECK)
-        self.turn(SD.hold_stay, {"rate": 1})
-        self.turn(SD.stay_status)
+    def test_cancel_is_refused_by_name_and_nothing_is_sent(self):
         r = self.turn(SD.cancel_stay)
-        self.assertEqual(r["status"], "not_sent")
+        self.assertEqual(r["needs"], ["cancel_read_back"])
         self.assertIn("nothing was cancelled", r["say"])
-        self.assertEqual(self.fake.of("trip.cancel"), [])
-
-    def _read_back_reaches_the_door(self):
-        import kanoe_contract as KC   # the contract as it must be for the read-back to reach a door (the CR finding above)
-        p = mock.patch.dict(KC.RULES, {"trip.cancel": {**KC.RULES["trip.cancel"], "approval": None}})
-        p.start()
-        self.addCleanup(p.stop)
-
-    def test_cancel_is_agapis_read_back_then_a_later_whatsapp_yes_with_the_same_key(self):
-        self._read_back_reaches_the_door()
-        self.fake.answers["trip.cancel"] = [
-            no(403, "approval_required", "needs their yes", {"read_back_id": "rbk_w5", "read_back_sha256": "sha_w5",
-                                                             "read_back": {"lines": ["Cancel Testhotel, 8–11 Nov 2037.", "Free: €1,240.00 back to your card."]}}),
-            ok({"act_id": "act_c5", "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_c5"})]
-        self.turn(SD.check_stay, CHECK)
-        self.turn(SD.hold_stay, {"rate": 1})
-        self.turn(SD.stay_status)
-        r = self.turn(SD.cancel_stay)
-        self.assertEqual(r["say"], "Cancel Testhotel, 8–11 Nov 2037. Free: €1,240.00 back to your card. Shall I cancel it?")
-        taps = []
-
-        async def tap(account, rid, sha):
-            taps.append((rid, sha))
-            return {"ok": True, "approval_id": "apr_w5", "result": {}}
-        with mock.patch.object(VS, "whatsapp_tap", tap):
-            r = self.turn(SD.cancel_stay, said="Yes, cancel it")
-        self.assertEqual(r["status"], "cancelled")
-        self.assertEqual(taps, [("rbk_w5", "sha_w5")])   # the one WhatsApp yes (approvals.in_app_tap, session whatsapp)
-        c = self.fake.of("trip.cancel")
-        self.assertEqual([x["body"] for x in c], [{"act_id": "act_w5"}] * 2)
-        self.assertEqual(c[0]["headers"]["idempotency-key"], c[1]["headers"]["idempotency-key"])   # made once, at the read-back
-        self.assertEqual((c[0]["headers"].get("agapi-approval-id"), c[1]["headers"]["agapi-approval-id"]), (None, "apr_w5"))
-
-    def test_no_yes_no_cancel(self):
-        self._read_back_reaches_the_door()
-        self.fake.answers["trip.cancel"] = no(403, "approval_required", "x", {"read_back_id": "rbk", "read_back": {"lines": ["Cancel it?"]}})
-        self.turn(SD.check_stay, CHECK)
-        self.turn(SD.hold_stay, {"rate": 1})
-        self.turn(SD.stay_status)
-        self.turn(SD.cancel_stay)
-        self.assertEqual(self.turn(SD.cancel_stay, said="what would it cost?")["status"], "ask")
-        self.assertEqual(len(self.fake.of("trip.cancel")), 1)
+        self.assertEqual(self.fake.seen, [])
 
     # ── K27 · the door holds no booking rule, price, term, deadline or Stripe key ──────────────────────────────────────────────
     def test_k27_nothing_of_the_engines_lives_in_the_door(self):

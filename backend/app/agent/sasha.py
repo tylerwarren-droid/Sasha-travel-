@@ -244,6 +244,7 @@ RENDER.update({"keep_list": "inline", "keep_use": "inline", "keep_add": "keep_ca
 RENDER.update({"what_i_can_do": "capabilities", "note_not_yet": "inline"})   # Sasha 225 · /s2's capability card
 RENDER.update({"note_rental": "inline"})   # Sasha 227
 RENDER.update({"plan_trip": "inline"})
+RENDER.update({n: "inline" for n in ("check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay")})   # W-5 · booking a stay on WhatsApp: said, word for word   # T-1 · the trip planner: said (its `say` / `ask`), no card yet (T-5 delivers)
 RENDER.update({"flight_offseason": "inline"})   # P201 · W-6 step 10: §4.2's flight sentences, said word for word   # T-1 · the trip planner: said (its `say` / `ask`), no card yet (T-5 delivers)
 RENDER.update({"remember_name": "inline"})   # Sasha 246
 RENDER.update({"save_contact": "inline"})   # Sasha 253 · the booking contact, saved

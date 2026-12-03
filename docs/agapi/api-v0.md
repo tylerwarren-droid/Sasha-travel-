@@ -25,10 +25,10 @@ One contract for every client.
 
 | Agent | Role | Tools |
 |---|---|---|
-| **Magellan** | finds | `search_flights`, `search_stays`, `search_venues`, `prepare_trip`, `propose_trip`, `swap_stay`, `group_select`, `group_confirm`, `group_upload`, `group_person_add`, `group_open`, `group_limits`, `group_plan`, `group_invite_vault`, `group_list`, `plan_trip`, `flight_offseason` |
+| **Magellan** | finds | `search_flights`, `search_stays`, `search_venues`, `prepare_trip`, `propose_trip`, `swap_stay`, `group_select`, `group_confirm`, `group_upload`, `group_person_add`, `group_open`, `group_limits`, `group_plan`, `group_invite_vault`, `group_list`, `plan_trip`, `check_stay`, `stay_status`, `flight_offseason` |
 | **Sherlock** | checks | `check_offer`, `read_booking_route` |
-| **Austen** | acts (idempotent; book needs a yes) | `choose_offer`, `save_travellers`, `hold_booking`, `book`, `hold_venue`, `book_venue`, `cancel_venue`, `group_book`, `group_swap`, `group_cancel`, `send_email`, `send_whatsapp` |
-| **Pacioli** | records — the only source of booked/paid | `get_status`, `booking_outcomes`, `start_count`, `group_invoice`, `remove_saved_card`, `get_trip`, `get_total`, `add_to_calendar`, `get_activity` |
+| **Austen** | acts (idempotent; book needs a yes) | `choose_offer`, `save_travellers`, `hold_booking`, `book`, `hold_venue`, `book_venue`, `cancel_venue`, `group_book`, `group_swap`, `group_cancel`, `send_email`, `send_whatsapp`, `hold_stay`, `cancel_stay` |
+| **Pacioli** | records — the only source of booked/paid | `get_status`, `booking_outcomes`, `start_count`, `group_invoice`, `remove_saved_card`, `get_trip`, `get_total`, `add_to_calendar`, `get_activity`, `stay_pay_link` |
 
 ## Magellan
 
@@ -932,6 +932,99 @@ A general trip request — 'cheapest five-star vacation in Asia in December', 'b
    "items": {
     "type": "string"
    }
+  }
+ }
+}
+```
+
+### `check_stay`
+
+Live rates for ONE hotel they want to book (its page link from the site), for their dates and party — read live at the hotel now, never from a cache. Say its `say`. Ask for what's missing; never guess.
+
+**Errors:** `not_built`, `refused`, `missing_input`, `internal`
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "hotel": {
+   "type": "string",
+   "description": "the hotel's page link from the site, exactly as they sent it (or its id)"
+  },
+  "adults": {
+   "type": "integer",
+   "description": "as they said it (adults)"
+  },
+  "check_in": {
+   "type": "string",
+   "description": "as they said it (check_in)"
+  },
+  "children": {
+   "type": "integer",
+   "description": "as they said it (children)"
+  },
+  "nights": {
+   "type": "integer",
+   "description": "as they said it (nights)"
+  },
+  "rooms": {
+   "type": "integer",
+   "description": "as they said it (rooms)"
+  }
+ },
+ "required": [
+  "hotel"
+ ],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
+  }
+ }
+}
+```
+
+### `stay_status`
+
+How their stay booking stands (booked, being confirmed, or not booked). Say its `say`.
+
+**Errors:** `not_built`, `missing_input`, `internal`
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {},
+ "required": [],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
   }
  }
 }
@@ -1877,6 +1970,95 @@ WhatsApp someone the person names, FROM SASHA'S NUMBER (never their phone). The 
 }
 ```
 
+### `hold_stay`
+
+They picked one of check_stay's rates (its number): opens their trip and holds it, then says the booking service's read-back and asks their yes. Say its `say` word for word.
+
+**Errors:** `not_built`, `refused`, `missing_input`, `internal` · **idempotent** (`idempotency_key` required)
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "rate": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "idempotency_key": {
+   "type": "string",
+   "minLength": 8,
+   "maxLength": 128,
+   "description": "Idempotency key: the same key returns the first result."
+  }
+ },
+ "required": [
+  "rate",
+  "idempotency_key"
+ ],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
+  }
+ }
+}
+```
+
+### `cancel_stay`
+
+They want to cancel their booked stay: says where its cancellation stands, or what the hotel's terms allow. Say its `say` word for word.
+
+**Errors:** `not_built`, `missing_input`, `internal` · **idempotent** (`idempotency_key` required)
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "idempotency_key": {
+   "type": "string",
+   "minLength": 8,
+   "maxLength": 128,
+   "description": "Idempotency key: the same key returns the first result."
+  }
+ },
+ "required": [
+  "idempotency_key"
+ ],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
+  }
+ }
+}
+```
+
 ## Pacioli
 
 ### `get_status`
@@ -2184,6 +2366,39 @@ What Sasha has done for the person — bookings, payments, emails, WhatsApps, ca
   },
   "anything": {
    "type": "boolean"
+  }
+ }
+}
+```
+
+### `stay_pay_link`
+
+Their yes to the held stay's read-back: sends the one page to pay and book it (a link, never a price). Say its `say`.
+
+**Errors:** `not_built`, `missing_input`, `internal`
+
+**Input**
+
+```json
+{
+ "type": "object",
+ "properties": {},
+ "required": [],
+ "additionalProperties": false
+}
+```
+
+**Output** (`result`)
+
+```json
+{
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string"
+  },
+  "say": {
+   "type": "string"
   }
  }
 }

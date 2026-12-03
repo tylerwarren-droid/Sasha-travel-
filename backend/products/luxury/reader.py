@@ -15,6 +15,9 @@ FAMILY = "offseason"
 TIMEOUT_S = 10.0
 #: Phase 1 (Sasha 419): no live "check my dates" — the stay level (one stay, check_in + nights) is not offered to Julia yet
 PHASE1_LEVELS = ("destination", "hotel")
+#: P201 · W-6 step 10 · the flight levels (F-5, AgAPI 1.142.0): read by Sasha's WhatsApp answer (products/luxury/flights.py). Julia's own
+#: tool keeps PHASE1_LEVELS until SF-2.
+ROUTE_LEVELS = ("route", "route_midweek")
 #: Sasha 433 · a key or id the reader does not hold is REFUSED by name (DESIGN §3.1, AgAPI 1.125.0) — a fact about the place, never "unread"
 REFUSED_RULES = ("unknown_key", "not_in_destination")
 
@@ -47,10 +50,11 @@ def tool_input_schema() -> Dict[str, Any]:
     return {"type": "object", "properties": props, "required": ["level"]}
 
 
-def request_body(args: Mapping[str, Any]) -> Dict[str, Any]:
-    """The model's tool input → the request AgAPI reads: only the fields ITS LEVEL reads (AgAPI's published level_reads), strings only."""
+def request_body(args: Mapping[str, Any], levels: tuple = PHASE1_LEVELS) -> Dict[str, Any]:
+    """The model's tool input → the request AgAPI reads: only the fields ITS LEVEL reads (AgAPI's published level_reads), strings only.
+    `levels`: the levels this caller may read (Julia: PHASE1_LEVELS; the flight answer: ROUTE_LEVELS)."""
     level = args.get("level")
-    body: Dict[str, Any] = {"level": level if level in PHASE1_LEVELS else PHASE1_LEVELS[0]}
+    body: Dict[str, Any] = {"level": level if level in levels else levels[0]}
     reads = level_reads(body["level"])
     for k in (*reads["required"], *reads["optional"]):
         v = args.get(k)
@@ -59,20 +63,20 @@ def request_body(args: Mapping[str, Any]) -> Dict[str, Any]:
     return body
 
 
-async def deltas(args: Mapping[str, Any]) -> Dict[str, Any]:
+async def deltas(args: Mapping[str, Any], levels: tuple = PHASE1_LEVELS) -> Dict[str, Any]:
     """{"ok": True, "result": the reader's answer} or {"ok": False, "why": a code}. Nothing else is ever returned."""
     from agapi import agapi_route as AR
     url, key = await AR.client_for(FAMILY)
     if not key:
         return {"ok": False, "why": "not_configured"}
-    env = await AR.post(url, key, KC.OP.OFFSEASON_DELTAS, request_body(args), TIMEOUT_S)   # Sasha 427 · the package builds the request
+    env = await AR.post(url, key, KC.OP.OFFSEASON_DELTAS, request_body(args, levels), TIMEOUT_S)   # Sasha 427 · the package builds the request
     res = env.get("result") if isinstance(env, dict) and env.get("ok") else None
     err = ((env or {}).get("error") or {}) if isinstance(env, dict) else {}
     det = err.get("details") if isinstance(err.get("details"), Mapping) else {}
     if err.get("code") == KC.ERR.INVALID_INPUT and det.get("rule") in REFUSED_RULES:
         # Sasha 433 · AgAPI does not hold this key or hotel: the site's 404, said — never "unread", never "not measured"
         field = str(det.get("path") or "").lstrip("/")
-        return {"ok": True, "result": {"not_held": {"field": field, "value": request_body(args).get(field), "rule": det["rule"]}}}
+        return {"ok": True, "result": {"not_held": {"field": field, "value": request_body(args, levels).get(field), "rule": det["rule"]}}}
     if not isinstance(res, dict) or not isinstance(res.get("items"), list):
         return {"ok": False, "why": str(err.get("code") or "unreadable")}
     return {"ok": True, "result": res}
@@ -85,7 +89,7 @@ def _plain(name: Any) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in t).split())
 
 
-async def read(args: Mapping[str, Any]) -> Dict[str, Any]:
+async def read(args: Mapping[str, Any], levels: tuple = PHASE1_LEVELS) -> Dict[str, Any]:
     """Sasha 432 · WHAT JULIA'S TOOL READS — whole, from AgAPI, never a partial list (US 2314 J3: the list was cut at 60,000 characters
     — 30 of 88 destinations — and she denied #40 Ras Al Khaimah and #44 Mauritius, both measured).
       · a place NAMED: this code reads AgAPI's complete destination list, finds the place by its name (or key), and reads THAT
@@ -96,8 +100,8 @@ async def read(args: Mapping[str, Any]) -> Dict[str, Any]:
     → {"ok": True, "result": ...} or {"ok": False, "why": a code} (unread)."""
     named = args.get(NAMED)
     if not (isinstance(named, str) and named.strip()):
-        return await deltas(args)
-    every = await deltas({"level": "destination"})
+        return await deltas(args, levels)
+    every = await deltas({"level": "destination"})   # the complete destination list: the one place names are resolved
     if not every["ok"]:
         return every
     want = _plain(named)
@@ -106,7 +110,7 @@ async def read(args: Mapping[str, Any]) -> Dict[str, Any]:
     if hit is None:
         return {"ok": True, "result": {"not_a_destination": named.strip(),
                                        "destinations": [i.get("destination_name") for i in every["result"]["items"] if isinstance(i, Mapping)]}}
-    return await deltas({**{k: v for k, v in args.items() if k != NAMED}, "destination_key": hit["destination_key"]})
+    return await deltas({**{k: v for k, v in args.items() if k != NAMED}, "destination_key": hit["destination_key"]}, levels)
 
 
 def has_observation(i: Mapping[str, Any]) -> bool:
@@ -126,4 +130,4 @@ def items(outputs: List[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
     return [i for o in outputs for i in (o.get("items") or []) if isinstance(i, Mapping)]
 
 
-__all__ = ["FAMILY", "PHASE1_LEVELS", "NAMED", "REFUSED_RULES", "level_reads", "tool_input_schema", "request_body", "deltas", "read", "has_observation", "items"]
+__all__ = ["FAMILY", "PHASE1_LEVELS", "ROUTE_LEVELS", "NAMED", "REFUSED_RULES", "level_reads", "tool_input_schema", "request_body", "deltas", "read", "has_observation", "items"]

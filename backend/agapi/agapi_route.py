@@ -299,8 +299,8 @@ async def post(url: str, key: str, op: str, body: dict, timeout: float, *, appro
     Sasha 427 · CR 238: the request is BUILT by the contract package (kanoe_contract.build_request) from the operation's own rules —
     its path, AgAPI-Version, AgAPI-Request-Id, an act's Idempotency-Key, the Approval header. A caller writes no header: it gives the
     facts only it has (the end user's `approval`, an act's own retry key `idempotency_key`, the guest's token) and the package says how
-    they travel. An operation the package can't build (not in the contract, not built yet, an act needing an Approval it wasn't given) is
-    never sent."""
+    they travel. An operation the package can't build (not in the contract, or not built yet) is never sent. An act with no Approval IS
+    sent (contract 1.145.0, P183): AgAPI's one gate answers it approval_required with its read-back — never judged here."""
     import time
     import httpx
     from agapi import agapi_health as AH
@@ -309,9 +309,7 @@ async def post(url: str, key: str, op: str, body: dict, timeout: float, *, appro
     try:
         req = KC.build_request(op, body, idempotency_key=idempotency_key or _ACT_KEY.get(), approval_id=approval)   # Sasha 436
     except ValueError as e:   # the package refused to build it: nothing is sent, and the caller hears the contract's own code
-        r = KC.RULES.get(op) or {}
-        code = "approval_required" if r and not r.get("built_in") and r.get("requires_approval") and not approval else "unknown_operation"
-        return {"ok": False, "error": {"code": code, "message": f"{e}; not sent"}}
+        return {"ok": False, "error": {"code": "unknown_operation", "message": f"{e}; not sent"}}
     headers = {"Authorization": f"Bearer {key}", **req["headers"]}
     if _LANE.get():   # Sasha 287 · a test run's lane, said on every call
         headers["AgAPI-Lane"] = _LANE.get()

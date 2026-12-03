@@ -111,9 +111,12 @@ class TheTransport(Base):
 
     def test_what_the_package_cannot_build_is_never_sent(self):
         self.assertEqual(run(AR.post("https://agapi.test", "k", "nothing.here", {}, 1.0))["error"]["code"], "unknown_operation")
-        needs = next(op for op, r in KC.RULES.items() if r["requires_approval"] and not r["built_in"])
-        self.assertEqual(run(AR.post("https://agapi.test", "k", needs, {}, 1.0))["error"]["code"], "approval_required")
         self.assertEqual(self.sent, [])
+        # P183 (contract 1.145.0) · an act with no Approval is not the package's to refuse: it is BUILT, without the Approval header, and
+        # AgAPI's one gate answers approval_required with the read-back (a door's cancel quote) — the second copy of that rule is gone
+        needs = next(op for op, r in KC.RULES.items() if r["requires_approval"] and not r["built_in"])
+        req = KC.build_request(needs, {})
+        self.assertNotIn(KC.APPROVAL_HEADER, req["headers"])
 
 
 class OneBuilder(unittest.TestCase):

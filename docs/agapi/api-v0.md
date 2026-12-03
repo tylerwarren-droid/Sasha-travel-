@@ -2019,7 +2019,7 @@ They picked one of check_stay's rates (its number): opens their trip and holds i
 
 ### `cancel_stay`
 
-Cancel their booked stay: first the booking service's read-back of what cancelling costs, then, on their yes in a later message, the cancellation. Say its `say` word for word.
+They want to cancel their booked stay: says where its cancellation stands, or what the hotel's terms allow. Say its `say` word for word.
 
 **Errors:** `not_built`, `missing_input`, `internal` · **idempotent** (`idempotency_key` required)
 

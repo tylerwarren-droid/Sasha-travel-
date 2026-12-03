@@ -31,6 +31,14 @@ RATES = [{"observation_id": "rob_01KP00000000000000000000A1", "room_name": "Suit
          {"observation_id": "rob_01KP00000000000000000000A2", "room_name": "Room Testmar", "room_name_lang": "es", "board": "room_only",
           "refundable": "no", "free_until": None, "free_until_date": None, "total": {"amount_minor": 99000, "currency": "EUR"},
           "pay_option": "now", "local_tax": None, "taxes_basis": None}]
+MANAGE_URL = "https://luxuryoffseason.vercel.app/m/" + "T" * 43
+MANAGED = {"item_ref": ITEM, "reservation_number": "7K3Q-9TXM", "act_id": "act_w5", "outcome": {"kind": "CONFIRMED", "reference": REF},
+           "hotel_name": "Testhotel", "stay": {"check_in": "2037-11-08", "check_out": "2037-11-11", "nights": 3, "room_name": "Suite Testmar",
+                                               "room_name_lang": "es", "board": "breakfast", "adults": 2, "children": 0, "rooms": 1},
+           "paid": {"amount_minor": 124000, "currency": "EUR", "state": "taken"}, "facts": [],
+           "cancel_cost": {"kind": "free", "amount_minor": None, "currency": None, "until": "2037-11-01T23:00:00Z",
+                           "deadline_local": "2037-11-02T00:00", "words": "x", "fact_ids": ["fpf_1"]},
+           "cancellation": None, "can_cancel": True, "manageable": True, "manage_until": "2037-12-11", "manage_url": MANAGE_URL}
 CHECK = {"hotel": LINK, "check_in": "2037-11-08", "nights": 3, "adults": 2, "children": 0, "rooms": 1}
 
 
@@ -63,7 +71,8 @@ class StayDoor(unittest.TestCase):
         self.mem, self.noted = {}, []
         self.fake = Fake({
             "stays.check": ok({"item_ref": ITEM, "measured_at": "2037-01-01T00:00:00Z", "availability": "available", "rates": RATES,
-                               "recheck": "same_or_lower", "min_stay_nights_read": None, "compared_to": None}),
+                               "recheck": "same_or_lower", "min_stay_nights_read": None, "compared_to": None,
+                               "hotel_name": "Testhotel", "check_out": "2037-11-11"}),   # contract 1.145.0 · stays_check_out's own
             "trips.open_guest": ok({"trip_ref": "trip:00000000-0000-4000-8000-000000000005", "end_user": "usr_w5"}),
             "trip.hold": ok({"hold_id": "hld_w5", "intent_id": "int_w5", "items": [], "total": {"amount_minor": 124000, "currency": "EUR"},
                              "expires_at": "2037-01-01T01:00:00Z",
@@ -71,6 +80,7 @@ class StayDoor(unittest.TestCase):
                                                      "Free cancellation until 1 Nov 2037."]}}),
             "acts.status": ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "updated_at": "2037-01-01T00:00:00Z",
                                          "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_w5"}], "coverage": {}}),
+            "stays.manage": ok(MANAGED),
         })
         real = httpx.AsyncClient
 
@@ -129,10 +139,11 @@ class StayDoor(unittest.TestCase):
         self.assertEqual(self.turn(SD.check_stay, CHECK)["say"], "We've just checked: there are no rooms left for these dates.")
         self.assertEqual(self.turn(SD.check_stay, {**CHECK, "nights": 2})["say"], "This hotel requires at least 4 nights for these dates.")
 
-    def test_today_the_rates_offer_is_refused_by_name_stays_check_gives_no_hotel_name(self):
-        r = self.turn(SD.check_stay, CHECK)
-        self.assertEqual((r["status"], r["needs"], r["say"]), ("not_built", ["hotel_name"], SD.W["unreachable"]))
-        self.assertIn("no hotel name", self.noted[0])
+    def test_a_null_hotel_name_has_no_section_4_5_row_so_the_unreachable_words(self):
+        self.fake.answers["stays.check"][1]["result"]["hotel_name"] = None   # nullable in stays_check_out
+        with self.assertLogs("agapi.stay_door", "WARNING"):
+            r = self.turn(SD.check_stay, CHECK)
+        self.assertEqual((r["status"], r["say"]), ("refused", SD.W["unreachable"]))
         sent = self.fake.of("stays.check")[0]
         self.assertEqual(sent["body"], {"hotel_id": "h1234567", "check_in": "2037-11-08", "nights": 3, "adults": 2, "children": 0,
                                         "rooms": 1, "profile": "luxuryoffseason"})   # Q96 · the site's /h/<id> is stays.check's hotel_id
@@ -143,8 +154,7 @@ class StayDoor(unittest.TestCase):
         self.assertEqual(self.fake.seen, [])
 
     def _with_facts(self):
-        """stays.check's answer as §4.5 needs it — hotel_name and check_out, which CR adds (NEEDS) — so the words can be proved."""
-        self.fake.answers["stays.check"][1]["result"].update({"hotel_name": "Testhotel", "check_out": "2037-11-11"})
+        """stays.check's answer carries hotel_name and check_out since contract 1.145.0 (setUp's)."""
 
     def test_pick_opens_the_trip_by_the_door_form_then_holds_and_reads_back_in_section_4_5_words(self):
         self._with_facts()
@@ -166,12 +176,12 @@ class StayDoor(unittest.TestCase):
         r = self.turn(SD.hold_stay, {"rate": 2})   # ordered: the non-refundable rate is second
         self.assertIn("This rate is non-refundable: once booked, you can't cancel it for a refund. Reply YES to book it.", r["say"])
 
-    def test_today_the_read_back_is_refused_by_name_but_the_hold_is_made(self):
-        self.fake.answers["stays.check"][1]["result"]["hotel_name"] = "Testhotel"
+    def test_no_refusal_by_name_is_left_for_the_offer_or_the_read_back(self):
+        self.assertEqual(set(SD.NEEDS), {"cancel_proof", "cancel_refund"})   # P216: hotel_name, check_out, the number are AgAPI's now
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1})
-        self.assertEqual((r["status"], r["needs"]), ("not_built", ["check_out"]))
-        self.assertEqual(len(self.fake.of("trip.hold")), 1)
+        self.assertEqual(r["status"], "read_back")
+        self.assertEqual(self.noted, [])
 
     def test_details_not_given_names_exactly_the_missing_fields(self):
         self._with_facts()
@@ -232,14 +242,24 @@ class StayDoor(unittest.TestCase):
             self.assertEqual(SD.outcome_say(o), said, o)
         self.assertIsNone(SD.outcome_say({"kind": "CONFIRMED", "reference": REF}))
 
-    def test_confirmed_is_refused_by_name_until_a_door_can_read_the_reservation_number(self):
-        self._with_facts()
+    def test_confirmed_is_section_4_5_from_the_door_form_of_stays_manage_then_the_manage_url(self):
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
         r = self.turn(SD.stay_status)
-        self.assertEqual((r["status"], r["needs"]), ("confirmed", ["reservation_number"]))
+        self.assertEqual(r["say"], "You're booked at Testhotel, 3 nights from 8 Nov 2037. Your reservation number is 7K3Q-9TXM; we've "
+                                   "emailed you a link to manage it. You can also open your booking here: " + MANAGE_URL +
+                                   ". Please keep this link to yourself.")
         self.assertNotIn(REF, json.dumps(r))
         self.assertEqual(self.fake.of("acts.status")[0]["body"], {"intent_id": "int_w5"})
+        self.assertEqual(self.fake.of("stays.manage")[0]["body"], {"door": {"person_ref": "usr_w5", "wa_id": WA["wa_id"]}, "item_ref": ITEM})
+        self.assertNotIn("confirmed, and its details are in the email", pathlib.Path(SD.__file__).read_text())   # P200's interim: gone
+        self.assertEqual(self.noted, [])
+
+    def test_confirmed_without_a_manage_url_says_the_number_only(self):
+        self.fake.answers["stays.manage"] = ok({k: v for k, v in MANAGED.items() if k != "manage_url"})
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.assertTrue(self.turn(SD.stay_status)["say"].endswith("we've emailed you a link to manage it."))
 
     def test_price_changed_is_followed_by_a_new_rates_offer_from_a_new_check(self):
         self._with_facts()
@@ -251,11 +271,37 @@ class StayDoor(unittest.TestCase):
         keys = [x["headers"]["idempotency-key"] for x in self.fake.of("stays.check")]
         self.assertEqual(len(set(keys)), 2)   # today's price is a new read
 
-    def test_cancel_is_refused_by_name_and_nothing_is_sent(self):
-        r = self.turn(SD.cancel_stay)
-        self.assertEqual(r["needs"], ["cancel_read_back"])
-        self.assertIn("nothing was cancelled", r["say"])
-        self.assertEqual(self.fake.seen, [])
+    def _booked(self, **booking):
+        self.fake.answers["stays.manage"] = ok({**MANAGED, **booking})
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        return self.turn(SD.cancel_stay)
+
+    def test_cancel_by_the_bookings_own_state_in_section_4_5_words(self):
+        W = SD.W
+        for booking, said in (({"cancellation": {"act_id": "act_c", "outcome": {"kind": "CONFIRMED"}},
+                                "paid": {"amount_minor": 124000, "currency": "EUR", "state": "refunding"}},
+                               "Cancelled. €1240.00 is on its way back to your card; banks take 5–7 working days."),
+                              ({"cancellation": {"act_id": "act_c", "outcome": {"kind": "UNKNOWN"}}}, W["cancel_unknown"]),
+                              ({"manageable": False, "can_cancel": False, "cancel_cost": None}, "This booking can no longer be changed."),
+                              ({"cancel_cost": {**MANAGED["cancel_cost"], "kind": "non_refundable"}},
+                               "This booking is non-refundable, so it can't be cancelled for a refund."),
+                              ({"cancel_cost": {**MANAGED["cancel_cost"], "kind": "review"}},
+                               "This booking can't be cancelled here. Contact us and quote your reservation number.")):
+            self.mem.clear(); self.noted.clear(); self.fake.seen.clear()
+            self.assertEqual(self._booked(**booking)["say"], said, booking)
+            self.assertEqual(self.fake.of("trip.cancel"), [])
+
+    def test_a_cancel_that_asks_reply_cancel_is_refused_by_name_and_nothing_is_cancelled(self):
+        """free / penalty / not_stated end "Reply CANCEL": the yes needs the manage link's token (AP5) and free / penalty name a refund
+        figure — neither is a field a door gets (CR). §4.5's interim row is said, never the Unreachable words (nothing was being booked)."""
+        for kind, needs in (("free", ["cancel_proof", "cancel_refund"]), ("penalty", ["cancel_proof", "cancel_refund"]),
+                            ("not_stated", ["cancel_proof"])):
+            self.mem.clear(); self.noted.clear(); self.fake.seen.clear()
+            r = self._booked(cancel_cost={**MANAGED["cancel_cost"], "kind": kind})
+            self.assertEqual((r["status"], r["needs"], r["say"]), ("not_built", needs, SD.W["cancel_not_yet"]), kind)
+            self.assertEqual(self.fake.of("trip.cancel"), [])
+            self.assertTrue(self.noted)
 
     # ── K27 · the door holds no booking rule, price, term, deadline or Stripe key ──────────────────────────────────────────────
     def test_k27_nothing_of_the_engines_lives_in_the_door(self):

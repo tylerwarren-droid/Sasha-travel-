@@ -74,7 +74,6 @@ W = {
     "refused": "The booking wasn't accepted. Nothing was booked and your card was not charged.",
     "unreachable": "We can't book right now. Nothing was booked; please try again shortly.",
 }
-NOT_WHATSAPP = "I can book a stay from your WhatsApp with me, where I know it's you. Nothing was held."
 FIELD_WORDS = {"given_name": "first name", "family_name": "surname", "email": "email address", "phone": "phone number"}
 BOARD = {"room_only": "room only", "breakfast": "breakfast", "half_board": "half board", "full_board": "full board",
          "all_inclusive": "all inclusive"}   # §2's list in words; "unknown" omits the board phrase (§3.1)
@@ -241,7 +240,8 @@ async def hold_stay(ctx, a: dict) -> dict:
         return {"status": "ask", "missing": "rate", "say": W["rates_tail"]}
     d = VS.door()
     if not d or d.get("kind") != "whatsapp":
-        return {"status": "not_sent", "say": NOT_WHATSAPP}
+        log.warning("[stay_door] a stay is booked only from WhatsApp, where the number proves who: no §4.5 row, Unreachable words")
+        return {"status": "not_sent", "say": W["unreachable"]}   # P186 #12: a state with no §4.5 row is the Unreachable words, logged
     eu = await VS.end_user(ctx.account)
     if not eu:
         return {"status": "not_sent", "say": W["unreachable"]}
@@ -319,8 +319,12 @@ async def stay_status(ctx, a: dict) -> dict:
     if said is None:   # CONFIRMED: §4.5's words need the reservation number, which no op gives a door yet (CR, P183)
         out = await _needs(ctx.account, "reservation_number")
         return {**out, "status": "confirmed", "say": "Your booking is confirmed, and its details are in the email we've sent you."}
-    return {"status": str(o.get("kind")).lower(), "say": said,
-            **({"next": "check_stay"} if o.get("why") == "price_changed" else {})}   # §4.5: followed by a new rates offer
+    if o.get("why") == "price_changed":   # §4.5: "Here is today's price.", followed by a new rates offer — a NEW check (a new ask)
+        body = ((await _kept(ctx.account)).get("check") or {}).get("body") or {}
+        again = await check_stay(ctx, {"hotel": body.get("hotel_id"), **{f: body.get(f) for f in CHECK_FIELDS}})
+        return {"status": "price_changed", "say": said + " " + again["say"] if again.get("status") == "rates" else said,
+                "rates": again.get("status")}
+    return {"status": str(o.get("kind")).lower(), "say": said}
 
 
 # ── 9 · cancel: refused by name until AgAPI gives a door its read-back (CR, P183) ────────────────────────────────────────────────

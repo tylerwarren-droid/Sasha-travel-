@@ -184,7 +184,7 @@ class StayDoor(unittest.TestCase):
         self._with_facts()
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1}, wa=False)
-        self.assertEqual(r["say"], SD.NOT_WHATSAPP)
+        self.assertEqual(r["say"], SD.W["unreachable"])
         self.assertEqual(self.fake.of("trips.open_guest") + self.fake.of("trip.hold"), [])
 
     def test_the_payment_link_after_a_later_yes_built_in_227(self):
@@ -240,6 +240,16 @@ class StayDoor(unittest.TestCase):
         self.assertEqual((r["status"], r["needs"]), ("confirmed", ["reservation_number"]))
         self.assertNotIn(REF, json.dumps(r))
         self.assertEqual(self.fake.of("acts.status")[0]["body"], {"intent_id": "int_w5"})
+
+    def test_price_changed_is_followed_by_a_new_rates_offer_from_a_new_check(self):
+        self._with_facts()
+        self.turn(SD.check_stay, CHECK)
+        self.turn(SD.hold_stay, {"rate": 1})
+        self.fake.answers["acts.status"] = ok({"acts": [{"outcome": {"kind": "FAILED", "why": "price_changed"}}]})
+        r = self.turn(SD.stay_status)
+        self.assertTrue(r["say"].startswith(SD.W["price_changed"] + " Here's what Testhotel has for 3 nights"), r["say"])
+        keys = [x["headers"]["idempotency-key"] for x in self.fake.of("stays.check")]
+        self.assertEqual(len(set(keys)), 2)   # today's price is a new read
 
     def test_cancel_is_refused_by_name_and_nothing_is_sent(self):
         r = self.turn(SD.cancel_stay)

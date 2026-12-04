@@ -417,21 +417,26 @@ _CHECK_PROPS = {"hotel": {"type": "string", "description": "the hotel's page lin
 _OUT = {"type": "object", "properties": {"status": {"type": "string"}, "say": {"type": "string"}}}
 
 
+#: P239 · where these tools are offered: WhatsApp only — the door is a verified WhatsApp number (hold_stay and _door refuse without
+#: one), so on the /s2 page they could only end in the Unreachable words. Read by agapi.v0.offered_on, nowhere else.
+SURFACES = ("wa",)
+
+
 def tools() -> List[dict]:
     from agapi.v0 import _t
     return [
         _t("check_stay", "Magellan", check_stay, "Live rates for ONE hotel they want to book (its page link from the site), for their dates "
            "and party — read live at the hotel now, never from a cache. Say its `say`. Ask for what's missing; never guess.",
-           _CHECK_PROPS, ["hotel"], _OUT, ["not_built", "refused"]),
+           _CHECK_PROPS, ["hotel"], _OUT, ["not_built", "refused"], surfaces=SURFACES),
         _t("hold_stay", "Austen", hold_stay, "They picked one of check_stay's rates (its number): opens their trip and holds it, then "
            "says the booking service's read-back and asks their yes. Say its `say` word for word.",
-           {"rate": {"type": "integer", "minimum": 1}}, ["rate"], _OUT, ["not_built", "refused"], austen=True),
+           {"rate": {"type": "integer", "minimum": 1}}, ["rate"], _OUT, ["not_built", "refused"], austen=True, surfaces=SURFACES),
         _t("stay_pay_link", "Pacioli", stay_pay_link, "Their yes to the held stay's read-back: sends the one page to pay and book it (a "
-           "link, never a price). Say its `say`.", {}, [], _OUT, ["not_built"]),
+           "link, never a price). Say its `say`.", {}, [], _OUT, ["not_built"], surfaces=SURFACES),
         _t("stay_status", "Magellan", stay_status, "How their stay booking stands (booked, being confirmed, or not booked). Say its `say`.",
-           {}, [], _OUT, ["not_built"]),
+           {}, [], _OUT, ["not_built"], surfaces=SURFACES),
         _t("cancel_stay", "Austen", cancel_stay, "They want to cancel their booked stay: says where its cancellation stands, or what the "
-           "hotel's terms allow. Say its `say` word for word.", {}, [], _OUT, ["not_built"], austen=True),
+           "hotel's terms allow. Say its `say` word for word.", {}, [], _OUT, ["not_built"], austen=True, surfaces=SURFACES),
     ]
 
 

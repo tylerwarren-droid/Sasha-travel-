@@ -140,7 +140,7 @@ class S1Untouched(unittest.TestCase):
         self.assertEqual(src.count("VIA.runner("), 1)
         i = src.index("VIA.runner(")
         block = src[src.rindex('if surface == "s2":', 0, i):i]
-        self.assertIn("S2.S2_TOOLS", block)                                                   # inside /s2's own tool selection
+        self.assertIn("S2.tools_on(", block)                                                  # inside /s2's own tool selection (P239: derived)
         self.assertNotIn("SASHA_S2_VIA_AGAPI", src.replace("# CR 71 · SASHA_S2_VIA_AGAPI", ""))   # never read in the shared path
 
 

@@ -66,33 +66,15 @@ with a destination or a trip.
   she says what she tried, what she found, and what she CAN do. She never pretends to try, and never says she's doing what she isn't.
 """
 
-S2_TOOLS = ("search_venues", "read_booking_route", "hold_venue", "book_venue", "cancel_venue", "get_status",
-            "send_email", "add_to_calendar", "send_whatsapp", "get_activity", "keep_list", "keep_use", "keep_add", "what_i_can_do", "note_not_yet",
-            "my_plans", "running_late", "change_booking", "cancel_booking", "note_rental",
-            "plan_trip",   # T-1 · the trip planner (AgAPI trips.best)
-            "prepare_trip", "propose_trip", "search_flights", "search_stays", "swap_stay", "choose_offer", "check_offer",
-            "save_travellers", "hold_booking", "book", "get_trip", "get_total",
-            "hotel_request",   # Sasha 235 · upgrade my room
-            "remember_name",   # Sasha 246 · the name she greets them by (asked once)
-            "save_contact",    # Sasha 253 · the booking name and mobile (asked once, with the consent)
-            # Sasha 253 · the WhatsApp old flow's capabilities, in the one brain (S252 audit G1 · G9 · G10 · G13)
-            "file_confirmation", "time_between", "add_to_trip", "save_for_later",
-            "call_again",   # Sasha 269 · "try once more" after a no-answer: the booking's own act (venue.call_again)
-            "booking_fine_print", "keep_note",
-            "booking_outcomes", "start_count",
-            "remove_saved_card",   # Sasha 327 · "remove my saved card"
-            )   # Sasha 324 · the founder's count: read-only, and its start   # Sasha 301 · the fine print on each booking; his cards and loyalty numbers, told
-
-
-def _group_family() -> tuple:
-    """Sasha 351 · the GROUP family (Sasha 332–351) as the ONE tool registry has it — every `group_*` tool, never a hand copy of their names
-    (found live, 6 Nov: group_person_add / group_choose were in the registry but not in this list, so on /s2 the model couldn't see them
-    and sent one named person down the list path)."""
+def tools_on(surface: str) -> tuple:
+    """P239 · S2's tool set on a surface ("s2" the page, "wa" WhatsApp) — derived from each tool's OWN declaration (agapi.v0.offered_on),
+    never a hand copy of names (Sasha 351 found group tools missing from the old hand-kept list; P239 found W-5's stay tools and P201's
+    flight answer missing the same way)."""
     from agapi import v0 as API
-    return tuple(t["name"] for t in API.TOOLS if t["name"].startswith("group_"))
+    return API.offered_on(surface)
 
 
-S2_TOOLS = S2_TOOLS + _group_family()
+S2_TOOLS = tools_on("s2")   # the /s2 page's set (WhatsApp's is tools_on("wa"): the turn's selection reads that one for surface "wa")
 
 
 # Sasha 241 · S1 PARITY: /next keeps its own "Who she is" and gains S2's capability lines — taken from S2_WHO itself, so the two
@@ -241,4 +223,4 @@ def demo(account: Optional[str]) -> bool:
     return _s2_demo_account(account)
 
 
-__all__ = ["S2_WHO", "S2_TOOLS", "s2_system", "demo"]
+__all__ = ["S2_WHO", "S2_TOOLS", "tools_on", "s2_system", "demo"]

@@ -143,9 +143,11 @@ class TheWeek(unittest.TestCase):
 
     def test_where_it_is_read(self):
         self.assertIn('@router.get("/outcomes/week")', (ROOT / "backend/booking_signer/routes.py").read_text())
-        self.assertIn('"booking_outcomes"', (ROOT / "backend/app/agent/s2.py").read_text())
+        from app.agent import s2 as S2
+        self.assertIn("booking_outcomes", S2.S2_TOOLS)   # P239 · derived from its own declaration, not a name in s2.py
         self.assertIn('log.warning("[outcomes] real count: %s"', (ROOT / "backend/agapi/measure.py").read_text())
-        self.assertIn('"start_count"', (ROOT / "backend/app/agent/s2.py").read_text())
+        from app.agent import s2 as S2
+        self.assertIn("start_count", S2.S2_TOOLS)   # P239 · derived from its own declaration, not a name in s2.py
 
 
 class NoAnswerYetOnce(unittest.TestCase):

@@ -275,6 +275,9 @@ async def hold_stay(ctx, a: dict) -> dict:
     key = "hold_" + hashlib.sha256(f"{item}|{pick['observation_id']}".encode()).hexdigest()[:32]   # this pick, once
     h = await _send(ctx.account, OP.TRIP_HOLD, {"end_user": eu, "items": [item_in]}, key)
     if not h.get("ok"):
+        if KC.refusal(h).get("code") == ERR.IDEMPOTENCY_IN_FLIGHT:   # P246 · the seat is still reading the checkout: the SAME key next
+            # time (it is this pick's, above), as check_stay does — never the Unreachable words for a hold still under way
+            return {"status": "checking", "say": "I'm still checking the room at the hotel's checkout. Ask me again in a minute."}
         return _refused(h)
     res = h.get("result") or {}
     await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item,
@@ -429,7 +432,8 @@ def tools() -> List[dict]:
            "and party — read live at the hotel now, never from a cache. Say its `say`. Ask for what's missing; never guess.",
            _CHECK_PROPS, ["hotel"], _OUT, ["not_built", "refused"], surfaces=SURFACES),
         _t("hold_stay", "Austen", hold_stay, "They picked one of check_stay's rates (its number): opens their trip and holds it, then "
-           "says the booking service's read-back and asks their yes. Say its `say` word for word.",
+           "says the booking service's read-back and asks their yes. Call it for EVERY pick, even when an earlier hold said it couldn't "
+           "book or was still checking: only this call knows how the hold stands now. Say its `say` word for word.",
            {"rate": {"type": "integer", "minimum": 1}}, ["rate"], _OUT, ["not_built", "refused"], austen=True, surfaces=SURFACES),
         _t("stay_pay_link", "Pacioli", stay_pay_link, "Their yes to the held stay's read-back: sends the one page to pay and book it (a "
            "link, never a price). Say its `say`.", {}, [], _OUT, ["not_built"], surfaces=SURFACES),

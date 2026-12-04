@@ -137,7 +137,7 @@ def tools() -> List[dict]:
                "Say its `say` word for word.",
                {"destination": {"type": "string", "description": "the place they named, as they said it"},
                 "cabin": {"type": "string", "enum": sorted(F["cabin"]), "description": "the cabin they asked about, if they said one"}},
-               [], _OUT, [])]
+               [], _OUT, [], surfaces=("wa",))]   # P239 · W-6 step 10 is the WhatsApp answer (this module's scope); read by agapi.v0.offered_on
 
 
 __all__ = ["flight_offseason", "sentence", "says", "tools"]

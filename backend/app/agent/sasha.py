@@ -1018,7 +1018,8 @@ async def turn(account: str, message: str, history: List[dict], session: Optiona
         tools = [t for t in tools if not (t["name"] in seen_names or seen_names.add(t["name"]))]
     if surface == "s2":   # Sasha 221 · S2's tool set (/s2 only); S1's list is untouched
         from app.agent import s2 as S2
-        tools = [t for t in tools if t["name"] in S2.S2_TOOLS]
+        on = S2.tools_on("wa" if wa else "s2")   # P239 · each tool's own declared surfaces: WhatsApp's set, or the /s2 page's
+        tools = [t for t in tools if t["name"] in on]
         tools = [{**t, "description": S2.S2_BOOK} if t["name"] == "book" else t for t in tools]   # Sasha 236 · /s2's own words (S1's untouched)
         tools = [{**t, "description": S2.S2_SEARCH, "input_schema": S2.search_schema(t["input_schema"])} if t["name"] == "search_venues" else t
                  for t in tools]   # Sasha 268 · any business · 276: venue.discover's own inputs (dates, when_words, near)

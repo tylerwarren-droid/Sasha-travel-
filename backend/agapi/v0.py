@@ -2046,12 +2046,24 @@ async def get_total(ctx: Ctx, a: dict) -> dict:
 
 # ── the contract ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+#: P239 · THE ONE SOURCE of where S2's brain offers a tool: each tool's OWN definition says it (`surfaces`), and S2's tool lists are
+#: derived from that (offered_on) — never a hand-kept list of names (found live, 4 Dec: W-5's five stay tools and P201's flight answer
+#: were registered here but missing from app/agent/s2.py's hand-kept S2_TOOLS, so WhatsApp's model was never given them).
+#:   "s2"  the /s2 page          "wa"  WhatsApp (S2's brain, its own door: a verified WhatsApp number)
+#: The default offers a tool on both: forgetting to declare can never hide a tool. A tool that works through ONE door says so.
+#: S1 (/next) is not read from here: it offers agapi.v0.TOOLS by membership, as before.
+S2_BRAIN = ("s2", "wa")
+
+
 def _t(name: str, agent: str, fn: Callable[[Ctx, dict], Awaitable[dict]], description: str, props: dict, required: List[str],
-       output: dict, errors: List[str], austen: bool = False) -> dict:
+       output: dict, errors: List[str], austen: bool = False, surfaces: tuple = S2_BRAIN) -> dict:
+    unknown = set(surfaces) - set(S2_BRAIN)
+    if not surfaces or unknown:   # a surface nothing reads is refused at import, never silently ignored
+        raise ValueError(f"tool {name}: surfaces must be a non-empty subset of {S2_BRAIN}, got {surfaces!r}")
     inp = {"type": "object", "properties": {**props, **({"idempotency_key": IDEM} if austen else {})},
            "required": required + (["idempotency_key"] if austen else []), "additionalProperties": False}
     return {"name": name, "agent": agent, "fn": fn, "description": description, "input_schema": inp, "output_schema": output,
-            "errors": errors, "idempotent": austen}
+            "errors": errors, "idempotent": austen, "surfaces": tuple(surfaces)}
 
 
 VENUE_PROPS = {"name": {"type": "string"}, "city": {"type": "string"}, "country": {"type": "string"}, "place_id": {"type": "string"},
@@ -2248,6 +2260,14 @@ BY_NAME.update({t["name"]: t for t in MANAGE_TOOLS})
 from agapi import booking_fine_print as _FINE   # noqa: E402 · Sasha 301 · the fine print on each booking (asked) and his cards / loyalty (told)
 MANAGE_TOOLS += _FINE.tools()
 BY_NAME.update({t["name"]: t for t in MANAGE_TOOLS})
+
+
+def offered_on(surface: str) -> tuple:
+    """P239 · the names S2's brain offers on `surface` ("s2" the page, "wa" WhatsApp): every registered tool whose OWN definition
+    declares that surface (_t's `surfaces`). The ONE derivation — app/agent/s2.py and the turn's tool selection read only this."""
+    if surface not in S2_BRAIN:
+        raise ValueError(f"offered_on: {surface!r} is not one of {S2_BRAIN}")
+    return tuple(t["name"] for t in TOOLS + KEEP_TOOLS + HOME_TOOLS + MANAGE_TOOLS if surface in t["surfaces"])
 _HELD: Dict[str, dict] = {}   # account → the last read-back's sha256 (hold_booking), for book
 _IDEM: Dict[str, dict] = {}   # the fast path in this process; claim() is the durable one (Sasha 215)
 ACTS = {"book", "book_venue", "cancel_venue", "send_email", "send_whatsapp"}   # spend, send or cancel: claimed once, durably, before they act

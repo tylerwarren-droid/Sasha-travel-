@@ -24,6 +24,16 @@ doesn't give Sasha yet is refused BY NAME (NEEDS): noted, logged, and §4.5's Un
 
 Every act's Idempotency-Key is made ONCE (agapi_route.act_key) and kept with the step, so a retry — a timeout, AgAPI's
 idempotency_in_flight while the seat reads — is the same act at AgAPI, never a second one. A NEW ask is a new key.
+
+P262 · THE STEPS ARE DECIDED BY CODE, NEVER BY THE MODEL (Tyler's WhatsApp, 7 Dec: a bare "1" answered "still checking" with no hold; a YES
+after the read-back met "Nothing is waiting for a yes"; "check again" dropped the kept hold):
+  · what waits for the person's reply is the ONE pending record (agapi/pending): a rate list → a pick, a read-back → a yes, a step under
+    way → a wait. A bare number after a rate list IS hold_stay(that rate); a yes after a read-back IS stay_pay_link — run by code.
+  · a check or hold AgAPI is still doing (idempotency_in_flight, or no answer in time) is never asked for again by the person: W["stand_by"]
+    is said, the step's exact act {op, body, key} is kept (WAIT), and the SAME act is sent again after AgAPI's own Retry-After until AgAPI
+    answers; that answer's §4.5 words are delivered on their door unprompted (booking_signer/channel.tell) and written to the pending record.
+  · while a step is under way, or a hold is kept, the same hotel, dates and party never start a new check nor drop the hold: only a
+    different ask (another hotel, other dates, another party) does.
 What isn't switched on at AgAPI (an op the contract marks not built answers unknown_operation and is never sent) is said plainly and
 noted for the team: nothing is held, charged or booked.
 """
@@ -55,6 +65,7 @@ W = {
     "rates_head": "Here's what {hotel} has for {nights} from {from_}, {adults}, checked just now:",
     "rate": "{n}. “{room}” (as listed){board}: {total}, taxes included{local}. {terms}",
     "rates_tail": "Reply with the number of the one you'd like.",
+    "stand_by": "Stand by — I'll send you a message shortly.",   # P262 · a check / hold AgAPI is still doing: its answer is sent unprompted
     "local": ", plus {tax} local tax paid at the hotel",
     "free_until": "Free cancellation until {date}.",
     "free_no_date": "Free cancellation; the deadline is confirmed before you pay.",
@@ -107,6 +118,9 @@ NEEDS = {
 #: fact held here — a DEBT (CR: name the money line, or give trip.hold `amounts`). A read-back of any other shape is not said: the
 #: Unreachable words, logged, and nothing is kept for a YES.
 STAY_LINES, MONEY_LINE = 5, 3
+#: P262 · AgAPI hasn't answered the act yet: still doing it (its own code) or no answer in the transport's time — the SAME act is sent again
+STILL = (ERR.IDEMPOTENCY_IN_FLIGHT, "timeout")
+WAIT = "wait"   # the stay door's record: the act under way {step, op, key, body, rate?, after, at} — one per account, survives a deploy
 _MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -226,18 +240,30 @@ async def check_stay(ctx, a: dict) -> dict:
     if missing:
         return {"status": "ask", "missing": missing[0], "say": ASK.get(missing[0], f"I need {missing[0]}.")}
     body = {"hotel_id": hotel, **{f: a[f] for f in CHECK_FIELDS}, "profile": PROFILE}
-    kept = (await _kept(ctx.account)).get("check") or {}
+    door = await _kept(ctx.account)
+    kept = door.get("check") or {}
+    if kept.get("body") == body and (door.get(WAIT) or (door.get("hold") or {}).get("said")):
+        # P262 · the same hotel, dates and party while a step is under way or a hold is kept: nothing new is asked — the step stands
+        if door.get(WAIT):
+            watch(ctx.account)   # its watch, if a restart or a failure stopped it (a running one is left as it is)
+        return stands(door)
     key = kept["key"] if kept.get("body") == body and kept.get("pending") else _new_key("stays", ctx.account, body)
-    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None)
+    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None, **{WAIT: None})   # a different ask: anew
     r = await _send(ctx.account, OP.STAYS_CHECK, body, key)
+    if _still(r):   # the seat is still reading: the SAME act again after AgAPI's Retry-After, its answer delivered unprompted (P262)
+        return await _wait(ctx.account, {"step": "check", "op": OP.STAYS_CHECK, "key": key, "body": body}, r)
+    return await rates_of(ctx.account, key, body, r)
+
+
+async def rates_of(account: str, key: str, body: dict, r: dict) -> dict:
+    """stays.check's answer → §4.5's words (the turn's, and the same act's answer delivered later: ONE function)."""
     if not r.get("ok"):
-        if KC.refusal(r).get("code") == ERR.IDEMPOTENCY_IN_FLIGHT:   # the seat is still reading: the SAME key next time (I12 → I9)
-            return {"status": "checking", "say": "I'm still checking the hotel's live rates. Ask me again in a minute."}
+        await _keep(account, **{WAIT: None})
         return _refused(r)
     res = r.get("result") or {}
     rates = ordered(list(res.get("rates") or []))
-    await _keep(ctx.account, check={"key": key, "body": body, "item_ref": res.get("item_ref"), "hotel_name": res.get("hotel_name"),
-                                    "check_out": res.get("check_out"), "rates": rates})   # stays_check_out's own (contract 1.145.0)
+    await _keep(account, check={"key": key, "body": body, "item_ref": res.get("item_ref"), "hotel_name": res.get("hotel_name"),
+                                "check_out": res.get("check_out"), "rates": rates}, **{WAIT: None})   # stays_check_out's own (1.145.0)
     if res.get("recheck") == "min_stay" and res.get("min_stay_nights_read"):
         return {"status": "min_stay", "say": W["min_stay"].format(n=res["min_stay_nights_read"])}
     if res.get("availability") == "sold_out" or res.get("recheck") == "gone" or (res.get("availability") == "available" and not rates):
@@ -255,7 +281,10 @@ async def check_stay(ctx, a: dict) -> dict:
 
 async def hold_stay(ctx, a: dict) -> dict:
     from agapi import venue_submit as VS
-    check = (await _kept(ctx.account)).get("check") or {}
+    door = await _kept(ctx.account)
+    if (door.get(WAIT) or {}).get("step") == "check":   # P262 · the rates aren't read yet: nothing to pick from — they're on their way
+        return {"status": "checking", "say": W["stand_by"]}
+    check = door.get("check") or {}
     rates, item = check.get("rates") or [], check.get("item_ref")
     try:
         pick = rates[int(a.get("rate")) - 1]
@@ -279,35 +308,152 @@ async def hold_stay(ctx, a: dict) -> dict:
     eu = (o.get("result") or {}).get("end_user") or eu
     item_in = {"kind": "stay", "ref": item, "nights": int(check["body"]["nights"]), "observation_id": pick["observation_id"]}
     key = "hold_" + hashlib.sha256(f"{item}|{pick['observation_id']}".encode()).hexdigest()[:32]   # this pick, once
-    h = await _send(ctx.account, OP.TRIP_HOLD, {"end_user": eu, "items": [item_in]}, key)
+    body = {"end_user": eu, "items": [item_in]}
+    h = await _send(ctx.account, OP.TRIP_HOLD, body, key)
+    if _still(h):   # P246 · the seat is still reading the checkout · P262 · the SAME act again after AgAPI's Retry-After (this pick's key,
+        # this exact body), its read-back delivered unprompted — never "ask me again", never the Unreachable words for a hold under way
+        return await _wait(ctx.account, {"step": "hold", "op": OP.TRIP_HOLD, "key": key, "body": body, "rate": int(a.get("rate"))}, h)
+    return await read_back_of(ctx.account, int(a.get("rate")), h, ctx.started)
+
+
+async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
+    """trip.hold's answer → §4.5's read-back (the turn's, and the same act's answer delivered later: ONE function). The hold is kept only
+    for a read-back that is said — a YES pays for these words."""
     if not h.get("ok"):
-        if KC.refusal(h).get("code") == ERR.IDEMPOTENCY_IN_FLIGHT:   # P246 · the seat is still reading the checkout: the SAME key next
-            # time (it is this pick's, above), as check_stay does — never the Unreachable words for a hold still under way
-            return {"status": "checking", "say": "I'm still checking the room at the hotel's checkout. Ask me again in a minute."}
+        await _keep(account, **{WAIT: None})
         return _refused(h)
+    check = (await _kept(account)).get("check") or {}
+    pick = (check.get("rates") or [])[rate - 1]
     res = h.get("result") or {}
     if not check.get("hotel_name") or not check.get("check_out"):   # stays.check's own fields; absent → no §4.5 row, logged
         log.warning("[stay_door] the kept check has no hotel_name / check_out: no §4.5 row, Unreachable words")
+        await _keep(account, **{WAIT: None})
         return {"status": "refused", "say": W["unreachable"]}
     lines = list(((res.get("read_back") or {}).get("lines")) or [])
     if len(lines) != STAY_LINES or not str(lines[MONEY_LINE]).strip():   # P259 · the money is AgAPI's words or nothing is said
         log.warning("[stay_door] trip.hold's read-back has %d lines, not a stay's %d: no money line, Unreachable words", len(lines), STAY_LINES)
+        await _keep(account, **{WAIT: None})
         return {"status": "refused", "say": W["unreachable"]}
-    await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item,
-                                   "at": ctx.started.isoformat()})   # kept only for a read-back that is said: a YES pays for these words
     b = check["body"]
     terms = W["rb_terms_no"] if pick.get("refundable") == "no" else _terms(pick)
-    return {"status": "read_back", "say": W["read_back"].format(
+    said = W["read_back"].format(
         hotel=check["hotel_name"], room=pick.get("room_name") or "", board=_board(pick), nights=_n(b["nights"], "night", "nights"),
         from_=_date(b["check_in"], weekday=True), to=_date(check["check_out"], weekday=True), adults=_n(b["adults"], "adult", "adults"),
-        money=lines[MONEY_LINE], terms=terms)}
+        money=lines[MONEY_LINE], terms=terms)
+    await _keep(account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": check.get("item_ref"),
+                               "at": at.isoformat(), "said": said}, **{WAIT: None})
+    return {"status": "read_back", "say": said}
+
+
+def stands(door: dict) -> dict:
+    """P262 · what stands now, said again: the step under way (Stand by) or the kept hold's read-back — never a new ask."""
+    if door.get(WAIT):
+        return {"status": "checking", "say": W["stand_by"]}
+    return {"status": "read_back", "say": door["hold"]["said"]}
+
+
+# ── P262 · a step AgAPI is still doing: the SAME act again after AgAPI's Retry-After, its answer delivered unprompted ───────────────
+
+def _still(r: dict) -> bool:
+    return not r.get("ok") and KC.refusal(r).get("code") in STILL
+
+
+def _after(r: dict) -> Optional[float]:
+    """AgAPI's own Retry-After for this answer (agapi_route carries the header into details.retry_after_s); 0 for a transport timeout
+    (the re-send is itself AgAPI's answer); None: AgAPI said it is still working and gave no time — nothing to wait on."""
+    e = KC.refusal(r)
+    if e.get("code") == "timeout":
+        return 0.0
+    try:
+        return float(e["details"]["retry_after_s"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+async def _wait(account: str, act: dict, r: dict) -> dict:
+    from sasha_clock import real_now
+    from datetime import timezone
+    await _keep(account, **{WAIT: {**act, "after": _after(r), "at": real_now(timezone.utc).isoformat()}})
+    watch(account)
+    return {"status": "checking", "say": W["stand_by"]}
+
+
+SLEEP = None   # asyncio.sleep; a test drives time
+_WATCHING: Dict[str, Any] = {}
+
+
+def watch(account: str) -> None:
+    import asyncio
+    t = _WATCHING.get(account)
+    if t is None or t.done():
+        try:
+            _WATCHING[account] = asyncio.get_running_loop().create_task(_watch(account))
+        except RuntimeError:
+            _WATCHING.pop(account, None)
+
+
+async def _watch(account: str) -> None:
+    import asyncio
+    try:
+        while True:
+            w = (await _kept(account)).get(WAIT)
+            if not w:
+                return
+            if w.get("after") is None:   # AgAPI gave no time to wait: never a guessed one — the act's state is not known, said so
+                log.warning("[stay_door] %s still under way with no Retry-After: Unreachable words", w.get("op"))
+                await _keep(account, **{WAIT: None})
+                await _deliver(account, w, {"status": "refused", "say": W["unreachable"]})
+                return
+            await (SLEEP or asyncio.sleep)(w["after"])
+            r = await _send(account, w["op"], w["body"], w["key"])
+            now_w = (await _kept(account)).get(WAIT) or {}
+            if now_w.get("key") != w["key"]:   # a newer ask replaced it, or its answer was already said in a turn: said once, never twice
+                return
+            if _still(r):
+                await _keep(account, **{WAIT: {**w, "after": _after(r)}})
+                continue
+            out = await (rates_of(account, w["key"], w["body"], r) if w["step"] == "check" else
+                         read_back_of(account, int(w["rate"]), r, __import__("sasha_clock").real_now(__import__("datetime").timezone.utc)))
+            await _deliver(account, w, out)
+            return
+    except Exception as e:   # the watch itself failed: logged; the act stays kept and restore() picks it up again
+        log.warning("[stay_door] the wait failed: %s", type(e).__name__)
+
+
+async def _deliver(account: str, w: dict, out: dict) -> None:
+    """The answer, sent on their door unprompted (the ONE outcome send), and written to the ONE pending record."""
+    from booking_signer import channel as CH
+    from agapi import s2_memory as M
+    tool = "check_stay" if w.get("step") == "check" else "hold_stay"
+    await CH.tell(account, out["say"], news_key=f"stay:{w.get('key')}")
+    await M.note_pending(account, [{"tool": tool, "ok": True, "status": out.get("status")}], out["say"])
+
+
+async def restore() -> int:
+    """At start-up: every account's act under way back into its watch (as trip_planner.restore). → how many."""
+    from agapi import s2_memory as M
+    n = 0
+    for account, door in await M.accounts_with(KIND):
+        if (door or {}).get(WAIT):
+            watch(account)
+            n += 1
+    return n
+
+
+def picked(said: Optional[str]) -> Optional[int]:
+    """P262 · a reply that is ONLY a rate's number ("1", "2.", "Rate 1", "number 2", "#3") → that number; anything else → None."""
+    m = re.fullmatch(r"\s*(?:(?:rate|option|number|no\.?)\s*|#\s*)?(\d{1,2})\s*[.!)]?\s*", str(said or ""), re.I)
+    return int(m.group(1)) if m else None
 
 
 # ── 3 · their yes → the one payment page's link ──────────────────────────────────────────────────────────────────────────────────
 
 async def stay_pay_link(ctx, a: dict) -> dict:
     from agapi.v0 import explicit_yes
-    hold = (await _kept(ctx.account)).get("hold") or {}
+    door = await _kept(ctx.account)
+    hold = door.get("hold") or {}
+    if door.get(WAIT):   # P262 · the hold is still under way: its read-back comes first, unprompted
+        return {"status": "checking", "say": W["stand_by"]}
     if not hold.get("hold_id"):
         return {"status": "nothing_held", "say": W["rates_tail"]}
     if hold.get("at", "") >= ctx.started.isoformat() or not explicit_yes(getattr(ctx, "user_said", "") or ""):
@@ -350,6 +496,7 @@ async def stay_status(ctx, a: dict) -> dict:
         return await confirmed(ctx, hold)
     if o.get("why") == "price_changed":   # §4.5: "Here is today's price.", followed by a new rates offer — a NEW check (a new ask)
         body = ((await _kept(ctx.account)).get("check") or {}).get("body") or {}
+        await _keep(ctx.account, hold=None)   # P262 · that hold ended at AgAPI (price_changed): today's price is a new check, never its words
         again = await check_stay(ctx, {"hotel": body.get("hotel_id"), **{f: body.get(f) for f in CHECK_FIELDS}})
         return {"status": "price_changed", "say": said + " " + again["say"] if again.get("status") == "rates" else said,
                 "rates": again.get("status")}
@@ -443,7 +590,7 @@ def tools() -> List[dict]:
            _CHECK_PROPS, ["hotel"], _OUT, ["not_built", "refused"], surfaces=SURFACES),
         _t("hold_stay", "Austen", hold_stay, "They picked one of check_stay's rates (its number): opens their trip and holds it, then "
            "says the booking service's read-back and asks their yes. Call it for EVERY pick, even when an earlier hold said it couldn't "
-           "book or was still checking: only this call knows how the hold stands now. Say its `say` word for word.",
+           "book: only this call knows how the hold stands now. Say its `say` word for word.",
            {"rate": {"type": "integer", "minimum": 1}}, ["rate"], _OUT, ["not_built", "refused"], austen=True, surfaces=SURFACES),
         _t("stay_pay_link", "Pacioli", stay_pay_link, "Their yes to the held stay's read-back: sends the one page to pay and book it (a "
            "link, never a price). Say its `say`.", {}, [], _OUT, ["not_built"], surfaces=SURFACES),
@@ -454,4 +601,5 @@ def tools() -> List[dict]:
     ]
 
 
-__all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say"]
+__all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
+           "restore", "watch", "rates_of", "read_back_of", "stands", "WAIT", "KIND"]

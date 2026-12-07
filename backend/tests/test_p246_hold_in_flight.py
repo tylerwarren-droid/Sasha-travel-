@@ -2,6 +2,7 @@
 
 1. trip.hold answered 409 idempotency_in_flight while the seat read the checkout; hold_stay said the Unreachable words. Now it says it is
    still checking and the SAME key goes next time (the key is this pick's: item_ref | observation_id) — as check_stay already does.
+   (P262: the words are "Stand by", and the read-back is delivered unprompted by the step's watch.)
 2. The next pick ("No. Book rate 2 from the … list") reached no tool: the turn answered "We can't book right now" from the two earlier
    replies. hold_stay's own description (the one source of when the model calls it) now says every pick is a call, and the pick goes
    through the real WhatsApp turn to trip.hold.
@@ -19,7 +20,7 @@ from tests import test_p239_tool_surfaces as P239
 from tests import test_w5_stay_door as W5
 from tests.test_w5_stay_door import CHECK, no
 
-STILL = "I'm still checking the room at the hotel's checkout. Ask me again in a minute."
+STILL = "Stand by — I'll send you a message shortly."   # P262 · its read-back is then delivered unprompted (tests/test_p262_stay_steps)
 PICK = "No. Book rate 2 from the Testhotel list: “Room Testmar” (as listed), €990.00."   # Tyler's 19:54 shape, test names
 
 

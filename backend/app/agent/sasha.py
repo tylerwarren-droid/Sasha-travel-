@@ -1258,6 +1258,36 @@ async def turn(account: str, message: str, history: List[dict], session: Optiona
     # Sasha 354 · A REPLY MEANS WHAT IS PENDING NOW (agapi/pending — ONE record, read before any model step): a bare yes is resolved
     # against it by code — the read-back it answers (book · book_venue), her question (the conversation, as ever), or, when nothing waits
     # for a yes, said so plainly with what IS pending (a payment, a pick's question) on its one card — never a new search
+    # P262 · THE STAY DOOR'S STEPS ARE CODE'S (agapi/stay_door, agapi/pending — the ONE record): a reply that is only a rate's number after
+    # a rate list IS hold_stay(that rate); a yes (or "book it") after a stay read-back IS stay_pay_link; either, while AgAPI is still doing a
+    # step, hears that it is on its way. Run here and said word for word — no model step (found live 7 Dec: "1" answered "still checking"
+    # with no hold, and YES met "Nothing is waiting for a yes")
+    if not tap_uses and account:
+        from booking_signer import next_actions as _NA
+        from agapi import pending as _PEND
+        _sd = None
+        _pst = await _PEND.now(account)
+        if ((_pst.get("now") or {}).get("scope")) == "stay":
+            _sd = _PEND.resolve_stay(_pst, message)
+            if _sd is None and _NA.heard(message) in ("yes", "book"):
+                _sd = _PEND.resolve_yes(_pst)
+        if _sd:
+            if _sd["do"] in ("hold_stay", "stay_pay_link"):
+                _r = await API.call(ctx, _sd["do"], {**({"rate": _sd["rate"]} if _sd["do"] == "hold_stay" else {}),
+                                                     "idempotency_key": ctx.turn})   # THIS instruction's own id (the act's key is the door's)
+                _sdline = (_r.get("result") or {}).get("say") if _r.get("ok") else None
+                _sdline = _sdline or __import__("agapi.stay_door", fromlist=["W"]).W["unreachable"]
+            else:
+                _sdline = _sd["line"]
+            yield {"type": "text", "delta": _sdline}
+            yield {"type": "say", "text": _sdline}
+            try:
+                from agapi import s2_memory as _MEMs
+                await _MEMs.note_pending(account, ctx.calls, _sdline)
+            except Exception as e:
+                log.warning("[agent] what's pending not noted: %s", type(e).__name__)
+            yield {"type": "done", "text": _sdline, "guard": [], "tools": ctx.calls or [{"tool": "pending", "ok": True, "status": "stay"}]}
+            return
     if not tap_uses and account:
         from booking_signer import next_actions as _NA
         from agapi import pending as _PEND
@@ -1752,6 +1782,11 @@ async def _restore_outcomes() -> None:
         log.info("[trip_planner] %d account(s) with answers waiting restored", await TP.restore())
     except Exception as e:
         log.warning("[trip_planner] restore failed: %s", type(e).__name__)
+    try:   # P262 · a stay check / hold AgAPI was still doing: its watch back, so its answer is still delivered after a deploy
+        from agapi import stay_door as SDr
+        log.info("[stay_door] %d account(s) with a step under way restored", await SDr.restore())
+    except Exception as e:
+        log.warning("[stay_door] restore failed: %s", type(e).__name__)
 
 
 @router.on_event("startup")

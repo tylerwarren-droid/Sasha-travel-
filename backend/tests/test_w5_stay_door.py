@@ -25,6 +25,9 @@ WA = {"wa_id": TI.number(5).lstrip("+"), "message_id": "SMw5test"}   # Sasha 386
 LINK = "https://luxuryoffseason.vercel.app/d/test-dest/h/h1234567"
 ITEM = "lst_01KP0000000000000000000005"
 REF = "TAAPREF-SENTINEL"
+MONEY = "Total EUR 1,240.00, taxes included"   # AgAPI's money_line for a rate with nothing paid at the hotel
+LINES = lambda money: ["Testhotel, “Suite Testmar” (as listed), breakfast", "3 nights from Sun 8 Nov 2037 to Wed 11 Nov 2037, 2 adults",
+                       "Guest: Testguest Testname", money, "Free cancellation until Sun 1 Nov 2037"]   # stay_booking.stay_terms' order
 RATES = [{"observation_id": "rob_01KP00000000000000000000A1", "room_name": "Suite Testmar", "room_name_lang": "es", "board": "breakfast",
           "refundable": "yes", "free_until": "2037-11-01T23:00:00Z", "free_until_date": "2037-11-01", "total": {"amount_minor": 124000, "currency": "EUR"},
           "pay_option": "now", "local_tax": None, "taxes_basis": None},
@@ -76,8 +79,7 @@ class StayDoor(unittest.TestCase):
             "trips.open_guest": ok({"trip_ref": "trip:00000000-0000-4000-8000-000000000005", "end_user": "usr_w5"}),
             "trip.hold": ok({"hold_id": "hld_w5", "intent_id": "int_w5", "items": [], "total": {"amount_minor": 124000, "currency": "EUR"},
                              "expires_at": "2037-01-01T01:00:00Z",
-                             "read_back": {"lines": ["Testhotel, 3 nights from Sun 8 Nov 2037, 2 adults.", "Total €1,240.00.",
-                                                     "Free cancellation until 1 Nov 2037."]}}),
+                             "read_back": {"lines": LINES(MONEY)}}),   # AgAPI's stay_terms shape (P259): the money line is AgAPI's
             "acts.status": ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "updated_at": "2037-01-01T00:00:00Z",
                                          "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_w5"}], "coverage": {}}),
             "stays.manage": ok(MANAGED),
@@ -161,7 +163,7 @@ class StayDoor(unittest.TestCase):
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1})
         self.assertEqual(r["say"], "To confirm: Testhotel, “Suite Testmar” (as listed), breakfast, 3 nights from Sun 8 Nov 2037 to Wed 11 Nov 2037, "
-                                   "2 adults. Total €1240.00, taxes included. Free cancellation until 1 Nov 2037. Reply YES to book it.")
+                                   "2 adults. Total EUR 1,240.00, taxes included. Free cancellation until 1 Nov 2037. Reply YES to book it.")
         og = self.fake.of("trips.open_guest")[0]
         self.assertEqual(og["body"], {"door": {"person_ref": "usr_w5", "wa_id": WA["wa_id"]}, "item_ref": ITEM})   # Q79: AgAPI checks it
         self.assertEqual(og["headers"]["idempotency-key"], "opengst_" + ITEM)

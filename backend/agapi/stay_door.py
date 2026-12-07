@@ -62,8 +62,9 @@ W = {
     "terms_unknown": "Cancellation terms not stated.",
     "none_left": "We've just checked: there are no rooms left for these dates.",
     "min_stay": "This hotel requires at least {n} nights for these dates.",
-    "read_back": "To confirm: {hotel}, “{room}” (as listed){board}, {nights} from {from_} to {to}, {adults}. Total {total}, taxes "
-                 "included{local}. {terms} Reply YES to book it.",
+    # P259 · {money} is AgAPI's read-back money line, as given (stay_booking.money_line): what is paid now, at the hotel, and the total
+    "read_back": "To confirm: {hotel}, “{room}” (as listed){board}, {nights} from {from_} to {to}, {adults}. {money}. {terms} "
+                 "Reply YES to book it.",
     "rb_terms_no": "This rate is non-refundable: once booked, you can't cancel it for a refund.",
     "details": "Before I can book, I need your {fields}.",
     "pay": "Thank you. Pay here to book it: {url}. You'll see the same total on that page, and nothing is booked until you pay. "
@@ -101,6 +102,11 @@ NEEDS = {
     "cancel_refund": "§4.5's free / penalty offer names what goes back to the card, and no field carries it (trip.cancel's approval_required "
                      "gives only lines; stays.manage gives paid and cancel_cost) — CR: the read-back's refund {amount_minor, currency}",
 }
+#: P259 · trip.hold's read_back.lines for a stay are AgAPI's stay_booking.stay_terms, in its order: the hotel, the dates, the guest, THE
+#: MONEY (money_line), the cancellation. The contract's lines carry no label ("the exact words, in order"), so this position is AgAPI's
+#: fact held here — a DEBT (CR: name the money line, or give trip.hold `amounts`). A read-back of any other shape is not said: the
+#: Unreachable words, logged, and nothing is kept for a YES.
+STAY_LINES, MONEY_LINE = 5, 3
 _MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -280,17 +286,21 @@ async def hold_stay(ctx, a: dict) -> dict:
             return {"status": "checking", "say": "I'm still checking the room at the hotel's checkout. Ask me again in a minute."}
         return _refused(h)
     res = h.get("result") or {}
-    await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item,
-                                   "at": ctx.started.isoformat()})
     if not check.get("hotel_name") or not check.get("check_out"):   # stays.check's own fields; absent → no §4.5 row, logged
         log.warning("[stay_door] the kept check has no hotel_name / check_out: no §4.5 row, Unreachable words")
         return {"status": "refused", "say": W["unreachable"]}
+    lines = list(((res.get("read_back") or {}).get("lines")) or [])
+    if len(lines) != STAY_LINES or not str(lines[MONEY_LINE]).strip():   # P259 · the money is AgAPI's words or nothing is said
+        log.warning("[stay_door] trip.hold's read-back has %d lines, not a stay's %d: no money line, Unreachable words", len(lines), STAY_LINES)
+        return {"status": "refused", "say": W["unreachable"]}
+    await _keep(ctx.account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": item,
+                                   "at": ctx.started.isoformat()})   # kept only for a read-back that is said: a YES pays for these words
     b = check["body"]
     terms = W["rb_terms_no"] if pick.get("refundable") == "no" else _terms(pick)
     return {"status": "read_back", "say": W["read_back"].format(
         hotel=check["hotel_name"], room=pick.get("room_name") or "", board=_board(pick), nights=_n(b["nights"], "night", "nights"),
         from_=_date(b["check_in"], weekday=True), to=_date(check["check_out"], weekday=True), adults=_n(b["adults"], "adult", "adults"),
-        total=_money(res.get("total")), local=_local(pick), terms=terms)}
+        money=lines[MONEY_LINE], terms=terms)}
 
 
 # ── 3 · their yes → the one payment page's link ──────────────────────────────────────────────────────────────────────────────────

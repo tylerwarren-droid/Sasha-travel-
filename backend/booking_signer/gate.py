@@ -43,6 +43,9 @@ EXEMPT |= {("POST", "/api/booking/trips/open-guest"), ("POST", "/api/booking/tri
 EXEMPT |= {("GET", "/api/booking/outlook/callback")}
 # Sasha 198 R8 · Duffel's webhook: no key can ride on it; each event is HMAC-signed and verified (duffel_webhook.verify)
 EXEMPT |= {("POST", "/api/booking/travel/duffel/webhook")}
+# P269 · AgAPI's webhooks (act.confirmed / act.failed): no key can ride on them; each is signed AgAPI-Signature and verified over its
+# raw body, fresh within 5 minutes, failing closed with no secret set (agapi_webhook.open_)
+EXEMPT |= {("POST", "/api/booking/agapi/webhook")}
 # Sasha 419 · Julia (LuxuryOffseason's voice): called only by that site's server, which holds no booking key; each call carries
 # JULIA_SITE_SECRET, checked by the route itself (products/luxury/routes._authorized) — no secret, no answer
 EXEMPT |= {("POST", "/api/booking/products/julia/hello"), ("POST", "/api/booking/products/julia/turn")}

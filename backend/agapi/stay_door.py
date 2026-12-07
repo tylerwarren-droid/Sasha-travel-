@@ -34,6 +34,12 @@ after the read-back met "Nothing is waiting for a yes"; "check again" dropped th
     answers; that answer's §4.5 words are delivered on their door unprompted (booking_signer/channel.tell) and written to the pending record.
   · while a step is under way, or a hold is kept, the same hotel, dates and party never start a new check nor drop the hold: only a
     different ask (another hotel, other dates, another party) does.
+P269 · THE PAID STAY'S ENDING IS TOLD ON ITS DOOR (AgAPI 1.146.8 drives a paid stay to booked or failed, P266): the hold keeps its
+read_back_id; a sent pay link is kept by it (SENT), apart from `hold`, which a different ask replaces. AgAPI's webhook (act.confirmed /
+act.failed, signed — booking_signer/agapi_webhook) names the read-back; `landed` reads acts.status (W5: the event is a notification, not
+proof), says §4.5's row once (Confirmed through stays.manage's door form on the person's verified link, or outcome_say's) through
+channel.tell, and writes the pending record. Nobody who hasn't written is messaged: channel.tell's WhatsApp send is inside the 24-hour
+window only (no template), else S2's kept news.
 What isn't switched on at AgAPI (an op the contract marks not built answers unknown_operation and is never sent) is said plainly and
 noted for the team: nothing is held, charged or booked.
 """
@@ -121,6 +127,9 @@ STAY_LINES, MONEY_LINE = 5, 3
 #: P262 · AgAPI hasn't answered the act yet: still doing it (its own code) or no answer in the transport's time — the SAME act is sent again
 STILL = (ERR.IDEMPOTENCY_IN_FLIGHT, "timeout")
 WAIT = "wait"   # the stay door's record: the act under way {step, op, key, body, rate?, after, at} — one per account, survives a deploy
+#: P269 · the holds whose pay link was sent, by read_back_id → {hold_id, intent_id, item_ref, read_back_id, told?}: what AgAPI's outcome
+#: (its webhook names the read-back) is told on. Apart from `hold`, which a different ask replaces — a paid hold's ending is still theirs.
+SENT = "sent"
 _MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -341,6 +350,7 @@ async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
         from_=_date(b["check_in"], weekday=True), to=_date(check["check_out"], weekday=True), adults=_n(b["adults"], "adult", "adults"),
         money=lines[MONEY_LINE], terms=terms)
     await _keep(account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": check.get("item_ref"),
+                               "read_back_id": (res.get("read_back") or {}).get("read_back_id"),   # P269 · how its outcome finds it
                                "at": at.isoformat(), "said": said}, **{WAIT: None})
     return {"status": "read_back", "say": said}
 
@@ -462,6 +472,9 @@ async def stay_pay_link(ctx, a: dict) -> dict:
     if not r.get("ok"):
         return _refused(r)
     url = (r.get("result") or {}).get("payment_url")
+    if hold.get("read_back_id"):   # P269 · the hold whose page is out: its outcome is told on its door, whatever they ask next
+        await _keep(ctx.account, **{SENT: {**(door.get(SENT) or {}), hold["read_back_id"]: {
+            k: hold.get(k) for k in ("hold_id", "intent_id", "item_ref", "read_back_id")}}})
     return {"status": "link", "open": url, "say": W["pay"].format(url=url)}
 
 
@@ -515,17 +528,27 @@ async def _door(ctx) -> Optional[dict]:
     return {"person_ref": eu, "wa_id": d["wa_id"]} if eu else None
 
 
-async def _booking(ctx, hold: dict) -> Dict[str, Any]:
+async def _linked_door(account: str) -> Optional[dict]:
+    """P269 · the door with no turn (an outcome AgAPI told Sasha): the person and their VERIFIED WhatsApp link — the same number their
+    messages arrive from (guest_whatsapp keeps the inbound sender as number_e164, the value inbound_phone puts on the turn's door)."""
+    from agapi import venue_submit as VS
+    from booking_signer import guest_whatsapp as GW
+    ch = await GW.STORE.channel_of_account(account) if GW.STORE else None
+    eu = await VS.end_user(account) if ch else None
+    return {"person_ref": eu, "wa_id": ch["number_e164"]} if ch and eu and ch.get("number_e164") else None
+
+
+async def _booking(ctx, hold: dict, door: Optional[dict] = None) -> Dict[str, Any]:
     """→ {ok, result: stays_manage_out} | {ok: False, …}. Each call mints a fresh manage_url at AgAPI (P134: per send), so it is read only
-    where its answer is said."""
-    door = await _door(ctx)
+    where its answer is said. `door`: the turn's (default) or, with no turn, _linked_door's."""
+    door = door or await _door(ctx)
     if not door or not hold.get("item_ref"):
         return {"ok": False, "error": {"code": "not_sent", "message": "no verified WhatsApp door or no booked item"}}
     return await _send(ctx.account, OP.STAYS_MANAGE, {"door": door, "item_ref": hold["item_ref"]})
 
 
-async def confirmed(ctx, hold: dict) -> dict:
-    r = await _booking(ctx, hold)
+async def confirmed(ctx, hold: dict, door: Optional[dict] = None) -> dict:
+    r = await _booking(ctx, hold, door)
     if not r.get("ok"):
         return _refused(r)
     b = r.get("result") or {}
@@ -534,6 +557,70 @@ async def confirmed(ctx, hold: dict) -> dict:
     if b.get("manage_url"):   # §4.5: "Then, only with the one-time manage_url"
         said += " " + W["manage_url"].format(url=b["manage_url"])
     return {"status": "confirmed", "say": said, **({"open": b["manage_url"]} if b.get("manage_url") else {})}
+
+
+# ── P269 · the paid stay's outcome, told on its door when AgAPI says it landed (webhooks act.confirmed / act.failed) ──────────────
+
+#: AgAPI's events this door hears (webhooks.register's `events`, scripts/agapi_webhook_register.py): the two endings of a paid stay
+EVENTS = ("act.confirmed", "act.failed")
+
+
+class NotYet(Exception):
+    """AgAPI couldn't be asked how the act stands (acts.status refused / unreachable): nothing told; AgAPI delivers again (W4)."""
+
+
+async def _sent_of(read_back_id: str):
+    from agapi import s2_memory as M
+    for account, door in await M.accounts_with(KIND):
+        got = ((door or {}).get(SENT) or {}).get(read_back_id)
+        if got:
+            return account, got
+    return None, None
+
+
+async def landed(event: dict) -> Dict[str, Any]:
+    """AgAPI says a paid stay's act ended (a NOTIFICATION, never proof — W5). → what was done, for the log.
+      · its read-back → the hold whose pay link this door sent (SENT); no such hold → nothing (another door's act, or none of Sasha's)
+      · told once: the hold records the ending it told, so a second delivery (W4: at least once) tells nothing
+      · the TRUTH is acts.status for that hold's intent — the same reader as stay_status; CONFIRMED → §4.5 Confirmed (stays.manage's door
+        form, on the person's verified link); FAILED / REFUSED / UNREACHABLE → §4.5 by outcome.why (outcome_say); anything else is not
+        settled yet: nothing told (its ending comes as its own event)
+      · said through channel.tell — their open S2 page, else their WhatsApp inside its 24-hour window (guest_whatsapp.deliver sends no
+        template, so a person who hasn't written in that window is never messaged there), else kept as S2 news for their return."""
+    from booking_signer import channel as CH
+    from agapi import s2_memory as M
+    from types import SimpleNamespace
+    rb = str(((event or {}).get("data") or {}).get("read_back_id") or "")
+    if (event or {}).get("event") not in EVENTS or not rb:
+        return {"told": False, "why": "not_a_stay_ending"}
+    account, sent = await _sent_of(rb)
+    if not account:
+        return {"told": False, "why": "no_hold"}
+    if sent.get("told"):
+        return {"told": False, "why": "already_told"}
+    r = await _send(account, OP.ACTS_STATUS, {"intent_id": sent["intent_id"]})
+    if not r.get("ok"):
+        e = KC.refusal(r)
+        log.warning("[stay_door] an outcome landed but acts.status refused %s (%s): not told yet", e.get("code"), e.get("rule"))
+        raise NotYet(e.get("code") or "refused")
+    acts = list((r.get("result") or {}).get("acts") or [])
+    o = (acts[-1] if acts else {}).get("outcome") or {}
+    kind = str(o.get("kind") or "")
+    if kind not in ("CONFIRMED", "FAILED", "REFUSED", "UNREACHABLE"):
+        log.info("[stay_door] %s landed; acts.status says %s: not settled, nothing told", event["event"], kind or "nothing")
+        return {"told": False, "why": "not_settled", "kind": kind}
+    await _keep(account, **{SENT: {**((await _kept(account)).get(SENT) or {}), rb: {**sent, "told": kind}}})   # claimed BEFORE it is said
+    if kind == "CONFIRMED":
+        door = await _linked_door(account)
+        out = await confirmed(SimpleNamespace(account=account), sent, door) if door else \
+            {"status": "refused", "say": W["unreachable"]}
+        if not door:
+            log.warning("[stay_door] CONFIRMED, but the person has no verified WhatsApp link: no booking read, Unreachable words")
+    else:
+        out = {"status": kind.lower(), "say": outcome_say(o)}
+    await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"))
+    await M.note_pending(account, [{"tool": "stay_status", "ok": True, "status": out.get("status")}], out["say"])
+    return {"told": True, "kind": kind}
 
 
 # ── 9 · cancel: §4.5 by the booking's own cancellation and cancel_cost ───────────────────────────────────────────────────────────────
@@ -602,4 +689,4 @@ def tools() -> List[dict]:
 
 
 __all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
-           "restore", "watch", "rates_of", "read_back_of", "stands", "WAIT", "KIND"]
+           "restore", "watch", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]

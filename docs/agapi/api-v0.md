@@ -1972,7 +1972,7 @@ WhatsApp someone the person names, FROM SASHA'S NUMBER (never their phone). The 
 
 ### `hold_stay`
 
-They picked one of check_stay's rates (its number): opens their trip and holds it, then says the booking service's read-back and asks their yes. Call it for EVERY pick, even when an earlier hold said it couldn't book or was still checking: only this call knows how the hold stands now. Say its `say` word for word.
+They picked one of check_stay's rates (its number): opens their trip and holds it, then says the booking service's read-back and asks their yes. Call it for EVERY pick, even when an earlier hold said it couldn't book: only this call knows how the hold stands now. Say its `say` word for word.
 
 **Errors:** `not_built`, `refused`, `missing_input`, `internal` · **idempotent** (`idempotency_key` required)
 

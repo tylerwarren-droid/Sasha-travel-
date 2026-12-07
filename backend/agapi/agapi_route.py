@@ -333,6 +333,13 @@ async def post(url: str, key: str, op: str, body: dict, timeout: float, *, appro
             env = r.json()
         except Exception:   # not AgAPI's envelope (a proxy's error page): AgAPI didn't answer
             env = {"ok": False, "error": {"code": "unreachable", "message": f"HTTP {r.status_code}"}}
+        if isinstance(env, dict) and env.get("ok") is False and isinstance(env.get("error"), dict):
+            try:   # P262 · AgAPI's Retry-After travels in its header only: carried onto the refusal, AgAPI's own figure (never Sasha's)
+                ra = (getattr(r, "headers", None) or {}).get("retry-after")
+                if ra not in (None, ""):
+                    env["error"]["details"] = {**(env["error"].get("details") or {}), "retry_after_s": float(ra)}
+            except (TypeError, ValueError, AttributeError):
+                pass
         if status == 429:   # Sasha 325 · hold that key for AgAPI's Retry-After (30 s when it gives none)
             try:
                 wait = float((getattr(r, "headers", None) or {}).get("retry-after") or 30)

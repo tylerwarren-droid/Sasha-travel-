@@ -219,11 +219,14 @@ class StayDoor(unittest.TestCase):
         first = self.fake.answers["stays.check"]
         self.fake.answers["stays.check"] = [no(409, "idempotency_in_flight", "in flight", {"retry_after_s": 20}), first, first]
         self.assertEqual(self.turn(SD.check_stay, CHECK)["status"], "checking")
-        self.turn(SD.check_stay, CHECK)
+        # P262 · the same ask while it is under way is NOT sent again from the turn: the step stands (Stand by); its watch sends the
+        # SAME key (tests/test_p262_stay_steps proves the watch); a different ask is a new key
+        self.assertEqual(self.turn(SD.check_stay, CHECK)["say"], SD.W["stand_by"])
+        self.assertEqual(self.mem[(ACCOUNT, SD.KIND)][SD.WAIT]["key"], self.fake.of("stays.check")[0]["headers"]["idempotency-key"])
         self.turn(SD.check_stay, {**CHECK, "nights": 4})
         k = [s["headers"]["idempotency-key"] for s in self.fake.of("stays.check")]
-        self.assertEqual(k[0], k[1])
-        self.assertNotEqual(k[1], k[2])
+        self.assertEqual(len(k), 2)
+        self.assertNotEqual(k[0], k[1])
         self.assertTrue(all(re.fullmatch(r"[A-Za-z0-9_-]{16,128}", x) for x in k))
 
     def test_the_same_pick_again_is_the_same_hold_at_agapi(self):

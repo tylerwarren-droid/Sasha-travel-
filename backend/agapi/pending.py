@@ -10,6 +10,10 @@ The record is the conversation's (s2_memory `pending`, Sasha 349's one record), 
   question her latest question (a "yes" answers IT, never an older read-back)
   retry    a booking request that went unsent in her latest turn (Sasha 437): a yes resends THE SAME request while booking_request
            says it still can (its instruction stands); after that it is her question
+  P262 · the stay door (agapi/stay_door — its own record of the steps, read here so there is ONE answer to "what waits"):
+  stay_pick  a rate list said → a bare number (or "rate N") IS hold_stay(that rate)
+  yes·stay   a stay read-back said → a yes IS stay_pay_link
+  stay_wait  a check or hold AgAPI is still doing → any bare reply hears that it is on its way (delivered unprompted)
 … each checked against what's live (a read-back still in its 15 minutes, the pick's payment still open). And, read from the basket itself,
 a payment under way (never copied into the record).
 
@@ -85,9 +89,28 @@ async def now(account: str) -> Dict[str, Any]:
         pk = ((m.get("kinds") or {}).get(PICK_KIND)) or {}
         if pk and _fresh(pk.get("at"), PICK_FOR_S):
             cur = {**p, **pk}
+    elif p.get("kind") in STAY_KINDS or p.get("scope") == "stay":   # P262 · the stay door's step, as its own record has it now
+        cur = await _stay_now(account, p)
     elif p.get("kind") == "question":
         cur = p
     return {"now": cur, "payment": await payment(account)}
+
+
+STAY_KINDS = ("stay_pick", "stay_wait")
+
+
+async def _stay_now(account: str, p: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The stay door's step the record names, checked against the door's own record: an act under way wins (its answer is on its way);
+    a read-back said with its hold kept → the yes; a rate list read with nothing held → the pick. Else nothing waits."""
+    from agapi import stay_door as SD
+    door = await SD._kept(account)
+    if door.get(SD.WAIT):
+        return {"kind": "stay_wait", "scope": "stay", "step": door[SD.WAIT].get("step"), "at": p.get("at")}
+    if p.get("kind") == "yes" and (door.get("hold") or {}).get("hold_id"):
+        return {"kind": "yes", "scope": "stay", "at": p.get("at")}
+    if p.get("kind") == "stay_pick" and ((door.get("check") or {}).get("rates")) and not door.get("hold"):
+        return {"kind": "stay_pick", "scope": "stay", "rates": len(door["check"]["rates"]), "at": p.get("at")}
+    return None
 
 
 async def hold_pick(account: str, pick: Dict[str, Any]) -> None:
@@ -119,6 +142,13 @@ def resolve_yes(state: Dict[str, Any]) -> Dict[str, Any]:
         return {"do": "book"}
     if cur and cur.get("kind") == "yes" and cur.get("scope") == "venue":
         return {"do": "book_venue", "venue": cur.get("venue")}
+    if cur and cur.get("kind") == "yes" and cur.get("scope") == "stay":   # P262 · the stay read-back's yes: its one payment page
+        return {"do": "stay_pay_link"}
+    if cur and cur.get("kind") == "stay_wait":
+        return {"do": "say", "line": _stand_by(), "card": False}
+    if cur and cur.get("kind") == "stay_pick":   # a yes to a rate list: which one is still theirs to say
+        from agapi.stay_door import W
+        return {"do": "say", "line": W["rates_tail"], "card": False}
     if cur and cur.get("kind") == "question":
         return {"do": "model"}   # her question — the conversation answers it, as ever
     if cur and cur.get("kind") == "pick":
@@ -128,4 +158,24 @@ def resolve_yes(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"do": "say", "line": NOTHING, "card": False}
 
 
-__all__ = ["now", "payment", "hold_pick", "drop_pick", "resolve_yes", "payment_line", "pick_line", "NOTHING", "PICK_KIND"]
+def _stand_by() -> str:
+    from agapi.stay_door import W
+    return W["stand_by"]
+
+
+def resolve_stay(state: Dict[str, Any], said: str) -> Optional[Dict[str, Any]]:
+    """P262 · a reply that is ONLY a rate's number, against what is pending now → {"do": "hold_stay", "rate": n} after a rate list, or
+    {"do": "say", "line": Stand by} while a step is under way. None: not the stay door's to answer (the conversation runs as ever)."""
+    from agapi.stay_door import picked
+    n = picked(said)
+    cur = state.get("now") or {}
+    if n is None or cur.get("scope") != "stay":
+        return None
+    if cur.get("kind") == "stay_pick":
+        return {"do": "hold_stay", "rate": n}
+    if cur.get("kind") == "stay_wait":
+        return {"do": "say", "line": _stand_by(), "card": False}
+    return None
+
+
+__all__ = ["resolve_stay", "STAY_KINDS", "now", "payment", "hold_pick", "drop_pick", "resolve_yes", "payment_line", "pick_line", "NOTHING", "PICK_KIND"]

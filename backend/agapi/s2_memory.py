@@ -214,6 +214,15 @@ def step_pending(m: dict, calls: list, reply: str, made: bool = False) -> dict:
         made = True
     if done("book") and (m.get("pending") or {}).get("kind") == "yes":
         m["pending"] = None
+    # P262 · the stay door's steps (agapi/stay_door): a rate list → a pick; a read-back → a yes; an act under way → a wait; its link → done
+    stay = next((c.get("status") for c in reversed(calls) if c.get("tool") in ("check_stay", "hold_stay", "stay_pay_link") and c.get("ok")),
+                None)
+    if stay in ("rates", "read_back", "checking"):
+        m["pending"] = {"kind": {"rates": "stay_pick", "read_back": "yes", "checking": "stay_wait"}[stay], "scope": "stay",
+                        "at": NOW().isoformat()}
+        made = True
+    elif stay == "link" and (m.get("pending") or {}).get("scope") == "stay":
+        m["pending"] = None
     q = _question(reply)
     if (m.get("pending") or {}).get("kind") in ("question", "retry"):
         m["pending"] = None   # a question (and a retry offered) is only unfinished until her next reply

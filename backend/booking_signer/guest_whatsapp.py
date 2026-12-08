@@ -549,6 +549,24 @@ async def deliver(ch: dict, frm: str, out: Out, last_inbound_at: Optional[dateti
 _ANSWERED: Dict[str, None] = {}
 
 
+async def follow_up(ch: dict, frm: str, out: Out, last_inbound_at: Optional[datetime], owed: str) -> List[str]:
+    """P288 · THE FOLLOW-UP A "STAND BY" OWED — its own kind of outbound, NOT an answer to an inbound. Found live (8 Dec 16:38:04Z): the
+    stay's rates, landed after "Stand by — I'll send you a message shortly.", were refused as "a second answer to one inbound": the wait
+    that delivers them runs in a task the turn started, so it still carried that inbound's message id, and deliver() (T37 / Sasha 388)
+    counted the promised message as the inbound's second answer. A follow-up is therefore never charged to an inbound: it reads no
+    message id and marks none answered. It is sent once per `owed` (the Stand by's own key — live_events._tell_whatsapp claims it, the one
+    once-record), inside the 24-hour window only (_send; outside it the caller's S2 path keeps it). T37 stays for every answer."""
+    from . import wa_working as _WK
+    from . import switching as _SWd
+    _SWd.compose(out)
+    if not out.items:
+        return []
+    out.compose()
+    log.info("[guest_whatsapp] the follow-up a Stand by owed (…%s) — its own outbound, not a second answer", str(owed)[-8:])
+    _WK.stop_for(ch.get("wa_id_sha256") or "")
+    return await _send(ch, frm, out, last_inbound_at)
+
+
 async def _send(ch: dict, frm: str, out: Out, last_inbound_at: Optional[datetime]) -> List[str]:
     if ch.get("opted_out_at"):
         log.info("[guest_whatsapp] not sent: the guest has opted out (STOP)")

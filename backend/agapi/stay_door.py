@@ -254,6 +254,16 @@ def offer(res: dict, body: dict) -> str:
     return " ".join([head] + [rate_line(i + 1, r) for i, r in enumerate(rates)] + [W["rates_tail"]])
 
 
+def to_pick(door: dict) -> dict:
+    """P288 · THE ONE "pick a number" message: never §4.5's "Reply with the number…" on its own — always WITH the list it asks about, the
+    kept check's rates (§4.5's Rates offer, the same words offer() said). Found live (8 Dec 16:43Z): the list's own delivery was refused,
+    and "any news?" heard only "Reply with the number of the one you'd like." No list kept → nothing to pick from: their hotel is asked."""
+    check = (door or {}).get("check") or {}
+    if check.get("rates") and check.get("hotel_name") and check.get("body"):
+        return {"status": "rates", "say": offer(check, check["body"])}
+    return {"status": "ask", "missing": "hotel_id", "say": ASK["hotel_id"]}
+
+
 # ── 1 · the live rates ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async def check_stay(ctx, a: dict) -> dict:
@@ -314,7 +324,7 @@ async def hold_stay(ctx, a: dict) -> dict:
     try:
         pick = rates[int(a.get("rate")) - 1]
     except (TypeError, ValueError, IndexError):
-        return {"status": "ask", "missing": "rate", "say": W["rates_tail"]}
+        return to_pick(door)   # P288 · the list it asks about, with the ask
     d = VS.door()
     if not d or d.get("kind") != "whatsapp":
         log.warning("[stay_door] a stay is booked only from WhatsApp, where the number proves who: no §4.5 row, Unreachable words")
@@ -565,7 +575,7 @@ JOB_EVENT = "job.finished"
 PUSHED, PUSHED_KEEP = "pushed", 20
 
 
-async def job_finished(event: dict) -> Dict[str, Any]:
+async def job_finished(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
     """P284 · AgAPI says a seat job a request of Sasha's opened has ended (a NUDGE, never proof — W5): the wait it belongs to is found by
     data.job {operation, idempotency_key}; the SAME act is sent again with the SAME key at once — done → its answer; refused / expired →
     its own named refusal (any reason, known or not) — and landed through _land (said once, unprompted). No such wait → nothing."""
@@ -577,6 +587,9 @@ async def job_finished(event: dict) -> Dict[str, Any]:
     for account, door in await M.accounts_with(KIND):
         w = (door or {}).get(WAIT) or {}
         if w.get("key") == key and w.get("op") == op:
+            if not await _same_host(account, target):
+                log.warning("[stay_door] job.finished signed by %s, but this wait is on another AgAPI: ignored", target)
+                return {"told": False, "why": "other_host"}
             r = await _send(account, w["op"], w["body"], w["key"])
             got = await _land(account, w, r, webhook_id=wid or None)
             if got is False:
@@ -591,7 +604,9 @@ async def _deliver(account: str, w: dict, out: dict) -> None:
     from booking_signer import channel as CH
     from agapi import s2_memory as M
     tool = "check_stay" if w.get("step") == "check" else "hold_stay"
-    await CH.tell(account, out["say"], news_key=f"stay:{w.get('key')}")
+    # P288 · the follow-up this wait's "Stand by" owed (keyed by the act's key: one wait, one follow-up) — its own outbound, never a
+    # second answer to the inbound that asked; every ending of a wait comes here (the wait's re-send, job.finished, the timeout line)
+    await CH.tell(account, out["say"], news_key=f"stay:{w.get('key')}", owed=f"stay:{w.get('key')}")
     await M.note_pending(account, [{"tool": tool, "ok": True, "status": out.get("status")}], out["say"])
 
 
@@ -621,7 +636,7 @@ async def stay_pay_link(ctx, a: dict) -> dict:
     if door.get(WAIT):   # P262 · the hold is still under way: its read-back comes first, unprompted
         return {"status": "checking", "say": W["stand_by"]}
     if not hold.get("hold_id"):
-        return {"status": "nothing_held", "say": W["rates_tail"]}
+        return to_pick(door)   # P288 · nothing held: the list to pick from, never the bare ask
     if not live(hold):   # P278 · its window ran out: never sent to AgAPI as if it stood
         return await expired(ctx.account, hold)
     if hold.get("at", "") >= ctx.started.isoformat() or not explicit_yes(getattr(ctx, "user_said", "") or ""):
@@ -669,10 +684,18 @@ def outcome_say(o: dict) -> Optional[str]:
 
 
 async def stay_status(ctx, a: dict) -> dict:
-    hold = (await _kept(ctx.account)).get("hold") or {}
+    door = await _kept(ctx.account)
+    hold = door.get("hold") or {}
     if not hold.get("intent_id"):
-        return {"status": "nothing_held", "say": W["rates_tail"]}
+        return {**to_pick(door), "held": False}   # P288 · "any news?" with nothing held: the list they're picking from
+    if hold.get("read_back_id") not in (door.get(SENT) or {}):   # SENT: written when its pay page went out (stay_pay_link) — the one record
+        # P288 · held, its pay link not sent: nothing can have been paid, so there is no booking act to read (AgAPI writes a stay's act only
+        # for a PAID hold — acts.status answers 404 unknown_act; live 16:56Z that became the Unreachable words). Answered from the hold:
+        # its read-back again while its window is open ("… Reply YES to book it."), else the hold_expired telling (P278).
+        return {"status": "read_back", "say": hold["said"]} if live(hold) and hold.get("said") else await expired(ctx.account, hold)
     r = await _send(ctx.account, OP.ACTS_STATUS, {"intent_id": hold["intent_id"]})
+    if not r.get("ok") and (KC.refusal(r).get("code"), KC.refusal(r).get("rule")) == (ERR.NOT_FOUND, "unknown_act"):
+        r = {"ok": True, "result": {"acts": []}}   # its page is out and nothing is paid yet: no act — §4.5 "Not paid yet" (below)
     if not r.get("ok"):
         return _refused(r)
     acts = list((r.get("result") or {}).get("acts") or [])
@@ -762,7 +785,14 @@ async def _sent_of(read_back_id: str):
     return None, None
 
 
-async def landed(event: dict) -> Dict[str, Any]:
+async def _same_host(account: str, target: Optional[str]) -> bool:
+    """P288 · the AgAPI that signed an event is the one this account's stay acts went to (venue_submit.target: the ONE route that made
+    the hold) — an event from another host is never acted on for it. No target (a caller inside Sasha): the route itself."""
+    from agapi import venue_submit as VS
+    return target is None or await VS.target(account) == target
+
+
+async def landed(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
     """AgAPI says a paid stay's act ended (a NOTIFICATION, never proof — W5). → what was done, for the log.
       · its read-back → the hold whose pay link this door sent (SENT); no such hold → nothing (another door's act, or none of Sasha's)
       · told once: the hold records the ending it told, so a second delivery (W4: at least once) tells nothing
@@ -780,6 +810,9 @@ async def landed(event: dict) -> Dict[str, Any]:
     account, sent = await _sent_of(rb)
     if not account:
         return {"told": False, "why": "no_hold"}
+    if not await _same_host(account, target):
+        log.warning("[stay_door] %s signed by %s, but this stay was made on another AgAPI: ignored", event.get("event"), target)
+        return {"told": False, "why": "other_host"}
     if sent.get("told"):
         return {"told": False, "why": "already_told"}
     r = await _send(account, OP.ACTS_STATUS, {"intent_id": sent["intent_id"]})
@@ -802,7 +835,8 @@ async def landed(event: dict) -> Dict[str, Any]:
             log.warning("[stay_door] CONFIRMED, but the person has no verified WhatsApp link: no booking read, Unreachable words")
     else:
         out = await ended(SimpleNamespace(account=account, started=None), o, sent)
-    await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"))
+    # P288 · a paid stay's ending is the follow-up its pay link promised: its own outbound, sent once — never a second answer
+    await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"), owed=f"ending:{rb}")
     await M.note_pending(account, [{"tool": "stay_status", "ok": True, "status": out.get("status")}], out["say"])
     return {"told": True, "kind": kind}
 
@@ -873,4 +907,4 @@ def tools() -> List[dict]:
 
 
 __all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
-           "restore", "watch", "job_finished", "JOB_EVENT", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]
+           "restore", "watch", "to_pick", "job_finished", "JOB_EVENT", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]

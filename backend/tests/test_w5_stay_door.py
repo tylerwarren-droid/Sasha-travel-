@@ -79,7 +79,7 @@ class StayDoor(unittest.TestCase):
             "trips.open_guest": ok({"trip_ref": "trip:00000000-0000-4000-8000-000000000005", "end_user": "usr_w5"}),
             "trip.hold": ok({"hold_id": "hld_w5", "intent_id": "int_w5", "items": [], "total": {"amount_minor": 124000, "currency": "EUR"},
                              "expires_at": "2037-01-01T01:00:00Z",
-                             "read_back": {"lines": LINES(MONEY)}}),   # AgAPI's stay_terms shape (P259): the money line is AgAPI's
+                             "read_back": {"read_back_id": "rb_w5", "lines": LINES(MONEY)}}),   # AgAPI's stay_terms shape (P259)
             "acts.status": ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "updated_at": "2037-01-01T00:00:00Z",
                                          "outcome": {"kind": "CONFIRMED", "reference": REF}, "evidence_id": "evd_w5"}], "coverage": {}}),
             "stays.manage": ok(MANAGED),
@@ -102,9 +102,13 @@ class StayDoor(unittest.TestCase):
         for p in (mock.patch.object(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(self.fake.handler), **kw)),
                   mock.patch.object(AR, "client_for", mock.AsyncMock(return_value=("https://agapi.invalid", "agp_test_w5"))),
                   mock.patch.object(VS, "end_user", end_user), mock.patch.object(M, "kind", kept), mock.patch.object(M, "put_kind", put),
+                  mock.patch.object(VS, "target", mock.AsyncMock(return_value="live")),   # P288 · the AgAPI this guest's stay is on
                   mock.patch.object(HOME, "note", note)):
             p.start()
             self.addCleanup(p.stop)
+        from booking_signer import live_events as LE   # P288 · its said-once cache reads this test's memory, not an earlier test's
+        LE._CLOSED.clear()
+        self.addCleanup(LE._CLOSED.clear)
         self.clock = datetime(2037, 1, 1, tzinfo=timezone.utc)
 
     def turn(self, fn, a=None, said="", wa=True):
@@ -251,6 +255,7 @@ class StayDoor(unittest.TestCase):
     def test_confirmed_is_section_4_5_from_the_door_form_of_stays_manage_then_the_manage_url(self):
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
+        self._paged()
         r = self.turn(SD.stay_status)
         self.assertEqual(r["say"], "You're booked at Testhotel, 3 nights from 8 Nov 2037. Your reservation number is 7K3Q-9TXM; we've "
                                    "emailed you a link to manage it. You can also open your booking here: " + MANAGE_URL +
@@ -265,17 +270,25 @@ class StayDoor(unittest.TestCase):
         self.fake.answers["stays.manage"] = ok({k: v for k, v in MANAGED.items() if k != "manage_url"})
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
+        self._paged()
         self.assertTrue(self.turn(SD.stay_status)["say"].endswith("we've emailed you a link to manage it."))
 
     def test_price_changed_is_followed_by_a_new_rates_offer_from_a_new_check(self):
         self._with_facts()
         self.turn(SD.check_stay, CHECK)
         self.turn(SD.hold_stay, {"rate": 1})
+        self._paged()
         self.fake.answers["acts.status"] = ok({"acts": [{"outcome": {"kind": "FAILED", "why": "price_changed"}}]})
         r = self.turn(SD.stay_status)
         self.assertTrue(r["say"].startswith(SD.W["price_changed"] + " " + SD.PENDING + " Here's what Testhotel has for 3 nights"), r["say"])
         keys = [x["headers"]["idempotency-key"] for x in self.fake.of("stays.check")]
         self.assertEqual(len(set(keys)), 2)   # today's price is a new read
+
+    def _paged(self):
+        """P288 · the yes → its pay page (a hold is paid only there): from now on acts.status says how the stay stands."""
+        self.fake.answers["trips.payment_page"] = ok({"hold_id": "hld_w5", "payment_url": "https://luxuryoffseason.vercel.app/pay/TOKEN",
+                                                       "expires_at": "2037-01-01T01:00:00Z"})
+        self.assertEqual(self.turn(SD.stay_pay_link, said="YES")["status"], "link")
 
     def _booked(self, **booking):
         self.fake.answers["stays.manage"] = ok({**MANAGED, **booking})

@@ -285,7 +285,7 @@ async def check_once(account: str, act_id: str) -> str:
         else:
             text, calls = answer_words(res), []
     from booking_signer import channel as CH
-    await CH.tell(account, text, news_key=f"trip_answer:{act_id}")
+    await CH.tell(account, text, news_key=f"trip_answer:{act_id}", owed=f"trip_answer:{act_id}")   # P288 · the answer it promised
     if calls:   # a question asked by the delivered answer is what their next reply answers (the one pending record)
         from agapi import s2_memory as M
         await M.note_pending(account, calls, text)

@@ -113,7 +113,7 @@ async def _stay_now(account: str, p: Dict[str, Any]) -> Optional[Dict[str, Any]]
     if p.get("kind") == "stay_recheck" and SD.recheck_args(door.get("recheck")) and not door.get("hold"):
         return {"kind": "stay_recheck", "scope": "stay", "args": SD.recheck_args(door["recheck"]), "at": p.get("at")}
     if p.get("kind") == "stay_pick" and ((door.get("check") or {}).get("rates")) and not door.get("hold"):
-        return {"kind": "stay_pick", "scope": "stay", "rates": len(door["check"]["rates"]), "at": p.get("at")}
+        return {"kind": "stay_pick", "scope": "stay", "rates": len(door["check"]["rates"]), "say": SD.to_pick(door)["say"], "at": p.get("at")}
     return None
 
 
@@ -152,9 +152,8 @@ def resolve_yes(state: Dict[str, Any]) -> Dict[str, Any]:
         return {"do": "say", "line": _stand_by(), "card": False}
     if cur and cur.get("kind") == "stay_recheck":   # P278 · "try again?" after an expired hold: a FRESH check of the same ask
         return {"do": "check_stay", "args": dict(cur["args"])}
-    if cur and cur.get("kind") == "stay_pick":   # a yes to a rate list: which one is still theirs to say
-        from agapi.stay_door import W
-        return {"do": "say", "line": W["rates_tail"], "card": False}
+    if cur and cur.get("kind") == "stay_pick":   # a yes to a rate list: which one is still theirs to say — WITH the list (P288)
+        return {"do": "say", "line": cur["say"], "card": False}
     if cur and cur.get("kind") == "question":
         return {"do": "model"}   # her question — the conversation answers it, as ever
     if cur and cur.get("kind") == "pick":

@@ -194,7 +194,14 @@ async def take_news(account: str) -> Optional[dict]:
         return None
 
 
-async def _tell_whatsapp(account: str, text: str, card: Optional[dict] = None) -> str:
+async def _tell_whatsapp(account: str, text: str, card: Optional[dict] = None, owed: Optional[str] = None) -> str:
+    """`owed` (P288): this is the follow-up a "Stand by" promised, keyed by that Stand by — sent ONCE (claimed in the account's one
+    said-once record, `closed`, before it is sent) as its own outbound (guest_whatsapp.follow_up), never as a second answer to an inbound."""
+    if owed:
+        if ("owed:" + owed) in await _closed(account):
+            log.info("[live_events] the follow-up owed (…%s) was already sent — not twice", owed[-8:])
+            return "not sent: the follow-up was already sent"
+        await _close(account, "owed:" + owed)
     if WA_SEND is not None:
         return await WA_SEND(account, text + (f" [card: {card.get('ask')}]" if card else ""))
     try:
@@ -207,7 +214,8 @@ async def _tell_whatsapp(account: str, text: str, card: Optional[dict] = None) -
         if card:   # Sasha 367 · the read-back waiting for their explicit tap: its lines and its Yes / No, as WhatsApp draws a read-back
             from . import wa_agent as WA
             WA._read_back({"kind": "read_back", **card}, out)
-        res = await GW.deliver(ch, GW.sender_for(st), out, st.get("last_inbound_at"))
+        res = await (GW.follow_up(ch, GW.sender_for(st), out, st.get("last_inbound_at"), owed) if owed else
+                     GW.deliver(ch, GW.sender_for(st), out, st.get("last_inbound_at")))
         return str(res)
     except Exception as e:
         log.warning("[live_events] not told on WhatsApp: %s: %s", type(e).__name__, e)

@@ -254,6 +254,16 @@ def offer(res: dict, body: dict) -> str:
     return " ".join([head] + [rate_line(i + 1, r) for i, r in enumerate(rates)] + [W["rates_tail"]])
 
 
+def to_pick(door: dict) -> dict:
+    """P288 · THE ONE "pick a number" message: never §4.5's "Reply with the number…" on its own — always WITH the list it asks about, the
+    kept check's rates (§4.5's Rates offer, the same words offer() said). Found live (8 Dec 16:43Z): the list's own delivery was refused,
+    and "any news?" heard only "Reply with the number of the one you'd like." No list kept → nothing to pick from: their hotel is asked."""
+    check = (door or {}).get("check") or {}
+    if check.get("rates") and check.get("hotel_name") and check.get("body"):
+        return {"status": "rates", "say": offer(check, check["body"])}
+    return {"status": "ask", "missing": "hotel_id", "say": ASK["hotel_id"]}
+
+
 # ── 1 · the live rates ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async def check_stay(ctx, a: dict) -> dict:
@@ -314,7 +324,7 @@ async def hold_stay(ctx, a: dict) -> dict:
     try:
         pick = rates[int(a.get("rate")) - 1]
     except (TypeError, ValueError, IndexError):
-        return {"status": "ask", "missing": "rate", "say": W["rates_tail"]}
+        return to_pick(door)   # P288 · the list it asks about, with the ask
     d = VS.door()
     if not d or d.get("kind") != "whatsapp":
         log.warning("[stay_door] a stay is booked only from WhatsApp, where the number proves who: no §4.5 row, Unreachable words")
@@ -591,7 +601,9 @@ async def _deliver(account: str, w: dict, out: dict) -> None:
     from booking_signer import channel as CH
     from agapi import s2_memory as M
     tool = "check_stay" if w.get("step") == "check" else "hold_stay"
-    await CH.tell(account, out["say"], news_key=f"stay:{w.get('key')}")
+    # P288 · the follow-up this wait's "Stand by" owed (keyed by the act's key: one wait, one follow-up) — its own outbound, never a
+    # second answer to the inbound that asked; every ending of a wait comes here (the wait's re-send, job.finished, the timeout line)
+    await CH.tell(account, out["say"], news_key=f"stay:{w.get('key')}", owed=f"stay:{w.get('key')}")
     await M.note_pending(account, [{"tool": tool, "ok": True, "status": out.get("status")}], out["say"])
 
 
@@ -621,7 +633,7 @@ async def stay_pay_link(ctx, a: dict) -> dict:
     if door.get(WAIT):   # P262 · the hold is still under way: its read-back comes first, unprompted
         return {"status": "checking", "say": W["stand_by"]}
     if not hold.get("hold_id"):
-        return {"status": "nothing_held", "say": W["rates_tail"]}
+        return to_pick(door)   # P288 · nothing held: the list to pick from, never the bare ask
     if not live(hold):   # P278 · its window ran out: never sent to AgAPI as if it stood
         return await expired(ctx.account, hold)
     if hold.get("at", "") >= ctx.started.isoformat() or not explicit_yes(getattr(ctx, "user_said", "") or ""):
@@ -669,9 +681,10 @@ def outcome_say(o: dict) -> Optional[str]:
 
 
 async def stay_status(ctx, a: dict) -> dict:
-    hold = (await _kept(ctx.account)).get("hold") or {}
+    door = await _kept(ctx.account)
+    hold = door.get("hold") or {}
     if not hold.get("intent_id"):
-        return {"status": "nothing_held", "say": W["rates_tail"]}
+        return {**to_pick(door), "held": False}   # P288 · "any news?" with nothing held: the list they're picking from
     r = await _send(ctx.account, OP.ACTS_STATUS, {"intent_id": hold["intent_id"]})
     if not r.get("ok"):
         return _refused(r)
@@ -873,4 +886,4 @@ def tools() -> List[dict]:
 
 
 __all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
-           "restore", "watch", "job_finished", "JOB_EVENT", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]
+           "restore", "watch", "to_pick", "job_finished", "JOB_EVENT", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]

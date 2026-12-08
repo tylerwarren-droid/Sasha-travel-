@@ -592,6 +592,8 @@ from . import trip_book as _trip_book  # noqa: E402
 router.include_router(_trip_book.router)   # Sasha 169 · /api/booking/travel/trip/* (the whole trip, TEST, one tap)
 from . import duffel_webhook as _duffel_webhook  # noqa: E402
 router.include_router(_duffel_webhook.router)   # Sasha 198 R8 · /api/booking/travel/duffel/webhook (HMAC-signed, Pacioli)
+from . import agapi_webhook as _agapi_webhook  # noqa: E402
+router.include_router(_agapi_webhook.router)   # P269 · /api/booking/agapi/webhook (AgAPI-Signature, W3): a paid stay's ending told
 from . import test_deposit as _test_deposit  # noqa: E402
 router.include_router(_test_deposit.ops)
 router.include_router(_test_deposit.public)   # Sasha 136 · /api/booking/test-pay/{done,back} — Stripe's return page, public   # Sasha 131 · /api/booking/ops/test-deposit/* (founder only; Stripe TEST mode)

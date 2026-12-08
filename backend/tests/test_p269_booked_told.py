@@ -150,7 +150,7 @@ class Told(unittest.TestCase):
             raw = emitted("act.failed", FAILED())
             r = await self.post(raw, signed(SECRET, raw))
             self.assertEqual(r.status_code, 200)
-            self.assertEqual(self.sent, [SD.W["gone"]])
+            self.assertEqual(self.sent, [SD.W["gone"] + " " + SD.PENDING])   # P272: a paid stay's "gone" adds the pending sentence
             self.assertIn("your card was not charged", self.sent[0])
             self.assertEqual(self.fake.of("stays.manage"), [])
         asyncio.run(go())
@@ -208,7 +208,8 @@ class Told(unittest.TestCase):
             await self.paid()
             door = await SD._kept(ACCOUNT)
             self.assertEqual(door["hold"]["read_back_id"], RB)
-            self.assertEqual(door[SD.SENT][RB], {"hold_id": "hld_w5", "intent_id": "int_w5", "item_ref": W5.ITEM, "read_back_id": RB})
+            self.assertEqual(door[SD.SENT][RB], {"hold_id": "hld_w5", "intent_id": "int_w5", "item_ref": W5.ITEM, "read_back_id": RB,
+                                                 "body": door["check"]["body"]})   # P272: its own ask, for a price_changed re-check
             raw = emitted("act.confirmed", CONFIRMED())
             await self.post(raw, signed(SECRET, raw))
             self.assertEqual((await SD._kept(ACCOUNT))[SD.SENT][RB]["told"], "CONFIRMED")
@@ -234,3 +235,65 @@ class Wiring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaidNotBooked(unittest.TestCase):
+    """P272 · DESIGN §4.5 "Paid, not booked" (EU P271) and Tyler's YES: what a PAID stay's ending says, on its door (the webhook)."""
+
+    setUp, paid, post = Told.setUp, Told.paid, Told.post   # Told's path, not its tests
+    say, landed, link = Told.say, Told.landed, Told.link
+
+    def told(self, outcome: dict) -> list:
+        self.fake.answers["acts.status"] = ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "outcome": outcome}]})
+
+        async def go():
+            await self.paid()
+            raw = emitted("act.failed", FAILED())
+            self.assertEqual((await self.post(raw, signed(SECRET, raw))).status_code, 200)
+        asyncio.run(go())
+        return self.sent
+
+    def test_the_words_are_eus_exactly(self):
+        self.assertEqual(SD.W["paid_not_booked"],
+                         "That booking didn't go through, so your card was not charged. If your bank shows a pending amount, it will drop "
+                         "off within a few days. Would you like me to try again, or look at other dates or hotels?")
+        self.assertEqual(SD.PENDING, "If your bank shows a pending amount, it will drop off within a few days.")
+
+    # each ending its own test (one paid sequence per test): AgAPI's WHY for a paid hold (stay_booking.WHY), and no why at all
+    def test_not_pressed_is_paid_not_booked(self):
+        self.assertEqual(self.told({"kind": "FAILED", "why": "not_pressed"}), [SD.W["paid_not_booked"]])
+
+    def test_hold_expired_is_paid_not_booked(self):
+        self.assertEqual(self.told({"kind": "FAILED", "why": "hold_expired"}), [SD.W["paid_not_booked"]])
+
+    def test_seat_unavailable_is_paid_not_booked(self):
+        self.assertEqual(self.told({"kind": "FAILED", "why": "seat_unavailable"}), [SD.W["paid_not_booked"]])
+
+    def test_no_why_is_paid_not_booked(self):
+        self.assertEqual(self.told({"kind": "FAILED"}), [SD.W["paid_not_booked"]])
+
+    def test_unreachable_kind_after_paying_is_paid_not_booked_never_the_unreachable_words(self):
+        self.assertEqual(self.told({"kind": "UNREACHABLE"}), [SD.W["paid_not_booked"]])
+
+    def test_gone_adds_the_one_pending_sentence(self):
+        self.assertEqual(self.told({"kind": "FAILED", "why": "gone"}), [SD.W["gone"] + " " + SD.PENDING])
+
+    def test_refused_adds_the_one_pending_sentence(self):
+        self.assertEqual(self.told({"kind": "REFUSED", "why": "refused"}), [SD.W["refused"] + " " + SD.PENDING])
+
+    def test_price_changed_adds_it_and_offers_todays_price_from_that_holds_own_ask(self):
+        said = self.told({"kind": "FAILED", "why": "price_changed"})
+        self.assertEqual(len(said), 1)
+        self.assertTrue(said[0].startswith(SD.W["price_changed"] + " " + SD.PENDING + " Here's what Testhotel has for 3 nights"), said[0])
+        self.assertEqual(len({x["headers"]["idempotency-key"] for x in self.fake.of("stays.check")}), 2)   # today's price: a new read
+
+    def test_payment_declined_is_its_own_row_and_says_nothing_of_a_pending_amount(self):
+        said = self.told({"kind": "FAILED", "why": "payment_declined"})
+        self.assertEqual(said, [SD.W["payment_declined"]])
+
+    def test_unpaid_endings_are_unchanged_the_unreachable_words(self):
+        """Before anything was paid, AgAPI refuses the op (there is no booking act): §4.5's Unreachable words, no pending sentence."""
+        self.assertEqual(SD._refused({"ok": False, "error": {"code": "upstream_unreachable", "message": "down"}})["say"], SD.W["unreachable"])
+        self.assertNotIn(SD.PENDING, SD.W["unreachable"])
+        self.assertEqual(SD.outcome_say({"kind": "AWAITING_PAYMENT"}), SD.W["AWAITING_PAYMENT"])
+

@@ -240,10 +240,11 @@ class StayDoor(unittest.TestCase):
     def test_each_outcome_is_section_4_5_and_taaps_reference_never(self):
         W = SD.W
         for o, said in (({"kind": "AWAITING_PAYMENT"}, W["AWAITING_PAYMENT"]), ({"kind": "REQUESTED"}, W["REQUESTED"]),
-                        ({"kind": "UNKNOWN"}, W["UNKNOWN"]), ({"kind": "FAILED", "why": "gone"}, W["gone"]),
-                        ({"kind": "REFUSED", "why": "refused"}, W["refused"]), ({"kind": "FAILED", "why": "payment_declined"}, W["payment_declined"]),
-                        ({"kind": "FAILED", "why": "seat_unavailable"}, W["unreachable"]), ({"kind": "FAILED"}, W["unreachable"]),
-                        ({"kind": "UNREACHABLE"}, W["unreachable"])):
+                        ({"kind": "UNKNOWN"}, W["UNKNOWN"]), ({"kind": "FAILED", "why": "gone"}, W["gone"] + " " + SD.PENDING),
+                        ({"kind": "REFUSED", "why": "refused"}, W["refused"] + " " + SD.PENDING),
+                        ({"kind": "FAILED", "why": "payment_declined"}, W["payment_declined"]),
+                        ({"kind": "FAILED", "why": "seat_unavailable"}, W["paid_not_booked"]), ({"kind": "FAILED"}, W["paid_not_booked"]),
+                        ({"kind": "UNREACHABLE"}, W["paid_not_booked"]), ({"kind": "MYSTERY"}, W["unreachable"])):
             self.assertEqual(SD.outcome_say(o), said, o)
         self.assertIsNone(SD.outcome_say({"kind": "CONFIRMED", "reference": REF}))
 
@@ -272,7 +273,7 @@ class StayDoor(unittest.TestCase):
         self.turn(SD.hold_stay, {"rate": 1})
         self.fake.answers["acts.status"] = ok({"acts": [{"outcome": {"kind": "FAILED", "why": "price_changed"}}]})
         r = self.turn(SD.stay_status)
-        self.assertTrue(r["say"].startswith(SD.W["price_changed"] + " Here's what Testhotel has for 3 nights"), r["say"])
+        self.assertTrue(r["say"].startswith(SD.W["price_changed"] + " " + SD.PENDING + " Here's what Testhotel has for 3 nights"), r["say"])
         keys = [x["headers"]["idempotency-key"] for x in self.fake.of("stays.check")]
         self.assertEqual(len(set(keys)), 2)   # today's price is a new read
 

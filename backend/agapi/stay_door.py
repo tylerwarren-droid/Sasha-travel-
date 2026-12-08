@@ -95,7 +95,10 @@ W = {
     "price_changed": "The price changed while we were booking, so nothing was booked and your card was not charged. Here is today's price.",
     "payment_declined": "Your payment didn't go through, so nothing was booked.",
     "refused": "The booking wasn't accepted. Nothing was booked and your card was not charged.",
-    "unreachable": "We can't book right now. Nothing was booked; please try again shortly.",
+    "unreachable": "We can't book right now. Nothing was booked; please try again shortly.",   # §4.5: before anything was paid
+    # P271/P272 · "Paid, not booked" (DESIGN §4.5): a PAID stay's booking act ended FAILED / REFUSED / UNREACHABLE with no why of its own
+    "paid_not_booked": "That booking didn't go through, so your card was not charged. If your bank shows a pending amount, it will drop "
+                       "off within a few days. Would you like me to try again, or look at other dates or hotels?",
     "confirmed": "You're booked at {hotel}, {nights} from {from_}. Your reservation number is {number}; we've emailed you a link to "
                  "manage it.",
     "manage_url": "You can also open your booking here: {url}. Please keep this link to yourself.",
@@ -107,6 +110,10 @@ W = {
     # §4.5's interim row (P200): it goes when the door can press a cancel — see NEEDS' cancel_proof and cancel_refund
     "cancel_not_yet": "Cancelling from here isn't available yet, so nothing was cancelled and your booking stands.",
 }
+#: P272 (Tyler's decision: YES) · a PAID stay ended by "gone", "price_changed" or "refused": §4.5's row, then this ONE sentence — the
+#: same words "paid_not_booked" says (asserted below, so the two can never drift)
+PENDING = "If your bank shows a pending amount, it will drop off within a few days."
+assert PENDING in W["paid_not_booked"]
 FIELD_WORDS = {"given_name": "first name", "family_name": "surname", "email": "email address", "phone": "phone number"}
 BOARD = {"room_only": "room only", "breakfast": "breakfast", "half_board": "half board", "full_board": "full board",
          "all_inclusive": "all inclusive"}   # §2's list in words; "unknown" omits the board phrase (§3.1)
@@ -351,6 +358,7 @@ async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
         money=lines[MONEY_LINE], terms=terms)
     await _keep(account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": check.get("item_ref"),
                                "read_back_id": (res.get("read_back") or {}).get("read_back_id"),   # P269 · how its outcome finds it
+                               "body": b,   # P272 · its own ask: a price_changed ending re-checks THIS (ended)
                                "at": at.isoformat(), "said": said}, **{WAIT: None})
     return {"status": "read_back", "say": said}
 
@@ -474,23 +482,36 @@ async def stay_pay_link(ctx, a: dict) -> dict:
     url = (r.get("result") or {}).get("payment_url")
     if hold.get("read_back_id"):   # P269 · the hold whose page is out: its outcome is told on its door, whatever they ask next
         await _keep(ctx.account, **{SENT: {**(door.get(SENT) or {}), hold["read_back_id"]: {
-            k: hold.get(k) for k in ("hold_id", "intent_id", "item_ref", "read_back_id")}}})
+            k: hold.get(k) for k in ("hold_id", "intent_id", "item_ref", "read_back_id", "body")}}})
     return {"status": "link", "open": url, "say": W["pay"].format(url=url)}
 
 
 # ── · the outcome ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+ENDED = ("FAILED", "REFUSED", "UNREACHABLE")   # a booking act's endings that are not a booking
+PAID_WHY = ("gone", "price_changed", "refused")   # §4.5's refusals at the press whose words say "your card was not charged"
+
+
 def outcome_say(o: dict) -> Optional[str]:
     """§4.5 by outcome.kind, then why. CONFIRMED → None: its words are the booking's (stays.manage's door form, `confirmed`). R-P1:
-    TAAP's reference is never said."""
+    TAAP's reference is never said.
+    P272 · an outcome read here is the stay's BOOKING act's (acts.status by the hold's intent), and AgAPI writes a stay's booking act
+    only for a PAID hold — agapi_service/stay_booking.py drive(): no authorisation → no act ("unpaid", or closed with nothing moved);
+    not_booked(): "THE ONE ending of a paid hold that is not a booking". So FAILED / REFUSED / UNREACHABLE here is always a paid stay:
+      · why gone / price_changed / refused → that §4.5 row + PENDING (Tyler, P272); payment_declined → its row (nothing was paid);
+      · any other why, or none (not_pressed, hold_expired, seat_unavailable — AgAPI's WHY) → §4.5 "Paid, not booked".
+    §4.5's Unreachable words are for endings BEFORE anything was paid — an op AgAPI refused (_refused), never an act's outcome — and
+    for a kind with no §4.5 row (logged)."""
     k = str(o.get("kind") or "")
     if k in ("AWAITING_PAYMENT", "REQUESTED", "UNKNOWN"):
         return W[k]
-    if k in ("FAILED", "REFUSED") and o.get("why") in ("gone", "price_changed", "payment_declined", "refused"):
-        return W[o["why"]]
+    if k in ENDED:
+        why = o.get("why")
+        if why in PAID_WHY:
+            return W[why] + " " + PENDING
+        return W["payment_declined"] if why == "payment_declined" else W["paid_not_booked"]
     if k != "CONFIRMED":
-        if k not in ("FAILED", "REFUSED", "UNREACHABLE"):
-            log.warning("[stay_door] outcome %s has no §4.5 row", k)
+        log.warning("[stay_door] outcome %s has no §4.5 row", k)
         return W["unreachable"]
     return None
 
@@ -504,16 +525,27 @@ async def stay_status(ctx, a: dict) -> dict:
         return _refused(r)
     acts = list((r.get("result") or {}).get("acts") or [])
     o = (acts[-1] if acts else {}).get("outcome") or {"kind": "AWAITING_PAYMENT"}
-    said = outcome_say(o)
-    if said is None:   # CONFIRMED: §4.5 Confirmed, from the booking's own answer (its reservation number exists only from now)
+    if o.get("kind") == "CONFIRMED":   # §4.5 Confirmed, from the booking's own answer (its reservation number exists only from now)
         return await confirmed(ctx, hold)
-    if o.get("why") == "price_changed":   # §4.5: "Here is today's price.", followed by a new rates offer — a NEW check (a new ask)
-        body = ((await _kept(ctx.account)).get("check") or {}).get("body") or {}
+    return await ended(ctx, o, hold)
+
+
+async def ended(ctx, o: dict, hold: dict) -> dict:
+    """THE ONE telling of a booking act's outcome that is not CONFIRMED (the person's ask, stay_status, and AgAPI's webhook, landed).
+    §4.5 price_changed: "Here is today's price.", followed by a new rates offer — a NEW check of THAT hold's own ask (`body`, kept with
+    it when its pay link was sent), so the webhook's telling has today's price too."""
+    said = outcome_say(o)
+    if o.get("why") != "price_changed":
+        return {"status": str(o.get("kind")).lower(), "say": said}
+    body = hold.get("body") or {}
+    if not body:
+        log.warning("[stay_door] price_changed, but the hold kept no ask: §4.5's words without a new offer")
+        return {"status": "price_changed", "say": said, "rates": None}
+    if ((await _kept(ctx.account)).get("hold") or {}).get("read_back_id") == hold.get("read_back_id"):
         await _keep(ctx.account, hold=None)   # P262 · that hold ended at AgAPI (price_changed): today's price is a new check, never its words
-        again = await check_stay(ctx, {"hotel": body.get("hotel_id"), **{f: body.get(f) for f in CHECK_FIELDS}})
-        return {"status": "price_changed", "say": said + " " + again["say"] if again.get("status") == "rates" else said,
-                "rates": again.get("status")}
-    return {"status": str(o.get("kind")).lower(), "say": said}
+    again = await check_stay(ctx, {"hotel": body.get("hotel_id"), **{f: body.get(f) for f in CHECK_FIELDS}})
+    return {"status": "price_changed", "say": said + " " + again["say"] if again.get("status") == "rates" else said,
+            "rates": again.get("status")}
 
 
 # ── the booking, through the door: stays.manage's DOOR form (P183) — the reservation number, the manage link, the cancel's state ──
@@ -617,7 +649,7 @@ async def landed(event: dict) -> Dict[str, Any]:
         if not door:
             log.warning("[stay_door] CONFIRMED, but the person has no verified WhatsApp link: no booking read, Unreachable words")
     else:
-        out = {"status": kind.lower(), "say": outcome_say(o)}
+        out = await ended(SimpleNamespace(account=account, started=None), o, sent)
     await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"))
     await M.note_pending(account, [{"tool": "stay_status", "ok": True, "status": out.get("status")}], out["say"])
     return {"told": True, "kind": kind}

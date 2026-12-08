@@ -1,5 +1,7 @@
-"""P269 · AgAPI → Sasha: THE WEBHOOK RECEIVER (spec/v1/04-product.md §4, W0–W6). AgAPI tells Sasha that an act ended (act.confirmed /
-act.failed); the paid stay's door (agapi.stay_door.landed) tells the guest. Nothing else is read from an event.
+"""P269 · AgAPI → Sasha: THE WEBHOOK RECEIVER (spec/v1/04-product.md §4, W0–W7). AgAPI tells Sasha that an act ended (act.confirmed /
+act.failed); the paid stay's door (agapi.stay_door.landed) tells the guest. P284 · and (v1.4, W7, opt-in) that a seat job a request of
+Sasha's opened has ended (job.finished): the stay door's wait for that act asks it again and says its answer (stay_door.job_finished).
+Nothing else is read from an event.
 
   W3  every delivery carries `AgAPI-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`: checked over the RAW bytes, in
       constant time, and refused when t is more than 5 minutes old (vector W-3). Unsigned, malformed, mismatched or stale → 401, nothing read.
@@ -91,6 +93,14 @@ async def receive(raw: bytes, header: Optional[str]) -> Tuple[int, Dict[str, Any
     except Refused as e:
         log.warning("[agapi_webhook] refused: %s", e.rule)
         return e.status, {"ok": False, "rule": e.rule}
+    if ev.get("event") == SD.JOB_EVENT:   # P284 · a seat job of Sasha's ended (W7): its wait's act is asked again and said once
+        try:
+            done = await SD.job_finished(ev)
+        except Exception as e:   # not handled (it is marked handled only once it is): AgAPI delivers it again (W4)
+            log.warning("[agapi_webhook] %s not handled (%s): AgAPI delivers again", ev.get("event"), type(e).__name__)
+            return 503, {"ok": False, "rule": "not_yet"}
+        log.info("[agapi_webhook] %s (%s) → %s", ev.get("event"), done.get("state") or "-", done.get("why"))
+        return 200, {"ok": True}
     try:
         done = await SD.landed(ev)
     except SD.NotYet as e:

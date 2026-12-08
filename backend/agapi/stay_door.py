@@ -137,6 +137,10 @@ NEEDS = {
 STAY_LINES, MONEY_LINE = 5, 3
 #: P262 · AgAPI hasn't answered the act yet: still doing it (its own code) or no answer in the transport's time — the SAME act is sent again
 STILL = (ERR.IDEMPOTENCY_IN_FLIGHT, "timeout")
+#: P284 · inside a wait whose job AgAPI dated (details.job.deadline), an answer that is NOT AgAPI's word on the job — no answer in time, not
+#: reached, or held by AgAPI's own "slow down" — never ends it: the SAME act is asked again until the deadline (AgAPI 1.147.0: every job
+#: ends by then, with its answer or its named refusal). Only the act's result, or its own refusal, ends a wait before that.
+NO_WORD = ("timeout", "unreachable", ERR.RATE_LIMITED)
 WAIT = "wait"   # the stay door's record: the act under way {step, op, key, body, rate?, after, at} — one per account, survives a deploy
 #: P269 · the holds whose pay link was sent, by read_back_id → {hold_id, intent_id, item_ref, read_back_id, told?}: what AgAPI's outcome
 #: (its webhook names the read-back) is told on. Apart from `hold`, which a different ask replaces — a paid hold's ending is still theirs.
@@ -278,8 +282,8 @@ async def check_stay(ctx, a: dict) -> dict:
 
 async def rates_of(account: str, key: str, body: dict, r: dict) -> dict:
     """stays.check's answer → §4.5's words (the turn's, and the same act's answer delivered later: ONE function)."""
-    if not r.get("ok"):
-        await _keep(account, **{WAIT: None})
+    if not r.get("ok"):   # P284 · its job ended without a read (or AgAPI refused): the key is spent — the next ask is a NEW key
+        await _keep(account, check=None, **{WAIT: None})
         return _refused(r)
     res = r.get("result") or {}
     rates = ordered(list(res.get("rates") or []))
@@ -328,7 +332,7 @@ async def hold_stay(ctx, a: dict) -> dict:
         return _refused(o)
     eu = (o.get("result") or {}).get("end_user") or eu
     item_in = {"kind": "stay", "ref": item, "nights": int(check["body"]["nights"]), "observation_id": pick["observation_id"]}
-    key = "hold_" + hashlib.sha256(f"{item}|{pick['observation_id']}".encode()).hexdigest()[:32]   # this pick, once
+    key = "hold_" + hashlib.sha256(f"{check.get('key')}|{item}|{pick['observation_id']}".encode()).hexdigest()[:32]   # this check's pick, once
     body = {"end_user": eu, "items": [item_in]}
     h = await _send(ctx.account, OP.TRIP_HOLD, body, key)
     if _still(h):   # P246 · the seat is still reading the checkout · P262 · the SAME act again after AgAPI's Retry-After (this pick's key,
@@ -340,8 +344,8 @@ async def hold_stay(ctx, a: dict) -> dict:
 async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
     """trip.hold's answer → §4.5's read-back (the turn's, and the same act's answer delivered later: ONE function). The hold is kept only
     for a read-back that is said — a YES pays for these words."""
-    if not h.get("ok"):
-        await _keep(account, **{WAIT: None})
+    if not h.get("ok"):   # P284 · the hold's job ended without a read: its pick's key is spent — a new pick needs a fresh check
+        await _keep(account, check=None, **{WAIT: None})
         return _refused(h)
     check = (await _kept(account)).get("check") or {}
     pick = (check.get("rates") or [])[rate - 1]
@@ -433,10 +437,35 @@ def _after(r: dict) -> Optional[float]:
         return None
 
 
+def _job(r: dict) -> dict:
+    """P284 · AgAPI 1.147.0's details.job on a 409 idempotency_in_flight: {state, reason, deadline, retry_after_s} — or {}."""
+    j = (KC.refusal(r).get("details") or {}).get("job")
+    return dict(j) if isinstance(j, dict) else {}
+
+
+def _past(deadline: Optional[str]) -> bool:
+    from datetime import datetime, timezone
+    from sasha_clock import real_now
+    try:
+        t = datetime.fromisoformat(str(deadline).replace("Z", "+00:00"))
+        return t.tzinfo is not None and real_now(timezone.utc) >= t
+    except ValueError:
+        return False
+
+
+def _waiting(w: dict, r: dict) -> dict:
+    """The kept wait, updated from AgAPI's latest answer: its Retry-After, and its job's deadline and reason (kept when an answer has
+    none — a timeout says nothing new about the job)."""
+    j = _job(r)
+    after = _after(r)
+    return {**w, "after": after if after is not None else w.get("after"),
+            **({"deadline": j["deadline"]} if j.get("deadline") else {}), **({"reason": j.get("reason")} if j else {})}
+
+
 async def _wait(account: str, act: dict, r: dict) -> dict:
     from sasha_clock import real_now
     from datetime import timezone
-    await _keep(account, **{WAIT: {**act, "after": _after(r), "at": real_now(timezone.utc).isoformat()}})
+    await _keep(account, **{WAIT: {**_waiting(act, r), "after": _after(r), "at": real_now(timezone.utc).isoformat()}})
     watch(account)
     return {"status": "checking", "say": W["stand_by"]}
 
@@ -456,6 +485,8 @@ def watch(account: str) -> None:
 
 
 async def _watch(account: str) -> None:
+    """P262/P284 · THE FALLBACK (job.finished is a nudge that can be late, twice, or lost — W4/W5): the SAME act, with the SAME key, after
+    AgAPI's own Retry-After, until it answers — never stopped before the job's deadline (a seat_signed_out job resumes after sign-in)."""
     import asyncio
     try:
         while True:
@@ -464,23 +495,95 @@ async def _watch(account: str) -> None:
                 return
             if w.get("after") is None:   # AgAPI gave no time to wait: never a guessed one — the act's state is not known, said so
                 log.warning("[stay_door] %s still under way with no Retry-After: Unreachable words", w.get("op"))
-                await _keep(account, **{WAIT: None})
-                await _deliver(account, w, {"status": "refused", "say": W["unreachable"]})
+                async with _lock(account):
+                    await _end(account, w)
                 return
             await (SLEEP or asyncio.sleep)(w["after"])
             r = await _send(account, w["op"], w["body"], w["key"])
-            now_w = (await _kept(account)).get(WAIT) or {}
-            if now_w.get("key") != w["key"]:   # a newer ask replaced it, or its answer was already said in a turn: said once, never twice
+            if await _land(account, w, r) is not False:
                 return
-            if _still(r):
-                await _keep(account, **{WAIT: {**w, "after": _after(r)}})
-                continue
-            out = await (rates_of(account, w["key"], w["body"], r) if w["step"] == "check" else
-                         read_back_of(account, int(w["rate"]), r, __import__("sasha_clock").real_now(__import__("datetime").timezone.utc)))
-            await _deliver(account, w, out)
-            return
     except Exception as e:   # the watch itself failed: logged; the act stays kept and restore() picks it up again
         log.warning("[stay_door] the wait failed: %s", type(e).__name__)
+
+
+_LOCKS: Dict[str, Any] = {}
+
+
+def _lock(account: str):
+    """One lock per account, on the running loop (a lock belongs to the loop it is used on: a new loop starts a new set)."""
+    import asyncio
+    loop = asyncio.get_running_loop()
+    if _LOCKS.get("loop") is not loop:
+        _LOCKS.clear()
+        _LOCKS["loop"] = loop
+    return _LOCKS.setdefault(account, asyncio.Lock())
+
+
+async def _land(account: str, w: dict, r: dict, webhook_id: Optional[str] = None) -> Optional[bool]:
+    """P284 · THE ONE landing of a waited act's answer — the wait's own re-send and AgAPI's job.finished push both come here, one at a
+    time per account, so an answer is said ONCE: True said now; False still under way (the wait goes on); None not this wait's any more
+    (a newer ask replaced it, or its answer was already said)."""
+    async with _lock(account):
+        door = await _kept(account)
+        now_w = door.get(WAIT) or {}
+        if now_w.get("key") != w["key"] or (webhook_id and webhook_id in (door.get(PUSHED) or [])):
+            return None
+        out = await _settle(account, w, now_w, r)
+        if webhook_id:   # W4 · at least once: a push is marked handled only once it IS (a failure above → AgAPI delivers it again)
+            await _keep(account, **{PUSHED: (((await _kept(account)).get(PUSHED) or []) + [webhook_id])[-PUSHED_KEEP:]})
+        return out
+
+
+async def _settle(account: str, w: dict, now_w: dict, r: dict) -> bool:
+    """Inside _land's lock: AgAPI's answer → still under way (False), or said (True)."""
+    still = _still(r) or (KC.refusal(r).get("code") in NO_WORD and now_w.get("deadline") and not r.get("ok"))
+    if still and not (now_w.get("deadline") and _past(now_w["deadline"]) and now_w.get("asked_after")):
+        nxt = _waiting(now_w, r)
+        if now_w.get("deadline") and _past(now_w["deadline"]):
+            nxt["asked_after"] = True   # past AgAPI's deadline: asked ONCE more (its sweep ends every job by then), then ended
+        await _keep(account, **{WAIT: nxt})
+        return False
+    if still:   # past the deadline and still no word on the job: never "Stand by" without an ending — §4.5's Unreachable words
+        log.warning("[stay_door] %s past its job's deadline with no answer: Unreachable words", w.get("op"))
+        await _end(account, now_w)
+        return True
+    out = await (rates_of(account, w["key"], w["body"], r) if w["step"] == "check" else
+                 read_back_of(account, int(w["rate"]), r, __import__("sasha_clock").real_now(__import__("datetime").timezone.utc)))
+    await _deliver(account, w, out)
+    return True
+
+
+async def _end(account: str, w: dict) -> None:
+    """A wait ended with no answer from AgAPI: its key is spent (a new try is a new key), and §4.5's Unreachable words are said."""
+    await _keep(account, check=None, **{WAIT: None})
+    await _deliver(account, w, {"status": "refused", "say": W["unreachable"]})
+
+
+#: P284 · AgAPI 1.4's job.finished (EU P283, W7): the event's name — NOT in the vendored contract yet (1.145.0); a DEBT: read it from the
+#: contract once 1.4 is vendored (CR) and re-vendored here. Its webhook_ids handled, kept with the door (W4), the latest PUSHED_KEEP.
+JOB_EVENT = "job.finished"
+PUSHED, PUSHED_KEEP = "pushed", 20
+
+
+async def job_finished(event: dict) -> Dict[str, Any]:
+    """P284 · AgAPI says a seat job a request of Sasha's opened has ended (a NUDGE, never proof — W5): the wait it belongs to is found by
+    data.job {operation, idempotency_key}; the SAME act is sent again with the SAME key at once — done → its answer; refused / expired →
+    its own named refusal (any reason, known or not) — and landed through _land (said once, unprompted). No such wait → nothing."""
+    from agapi import s2_memory as M
+    job = (((event or {}).get("data") or {}).get("job")) or {}
+    op, key, wid = str(job.get("operation") or ""), str(job.get("idempotency_key") or ""), str((event or {}).get("webhook_id") or "")
+    if (event or {}).get("event") != JOB_EVENT or not op or not key:
+        return {"told": False, "why": "not_a_job"}
+    for account, door in await M.accounts_with(KIND):
+        w = (door or {}).get(WAIT) or {}
+        if w.get("key") == key and w.get("op") == op:
+            r = await _send(account, w["op"], w["body"], w["key"])
+            got = await _land(account, w, r, webhook_id=wid or None)
+            if got is False:
+                watch(account)   # AgAPI still says it is under way (the push came early): the wait goes on
+            return {"told": bool(got), "why": {True: "told", False: "still_under_way", None: "already_told"}[got],
+                    "state": job.get("state")}
+    return {"told": False, "why": "no_wait"}
 
 
 async def _deliver(account: str, w: dict, out: dict) -> None:
@@ -770,4 +873,4 @@ def tools() -> List[dict]:
 
 
 __all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
-           "restore", "watch", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]
+           "restore", "watch", "job_finished", "JOB_EVENT", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]

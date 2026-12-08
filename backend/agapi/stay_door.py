@@ -685,7 +685,14 @@ async def stay_status(ctx, a: dict) -> dict:
     hold = door.get("hold") or {}
     if not hold.get("intent_id"):
         return {**to_pick(door), "held": False}   # P288 · "any news?" with nothing held: the list they're picking from
+    if hold.get("read_back_id") not in (door.get(SENT) or {}):   # SENT: written when its pay page went out (stay_pay_link) — the one record
+        # P288 · held, its pay link not sent: nothing can have been paid, so there is no booking act to read (AgAPI writes a stay's act only
+        # for a PAID hold — acts.status answers 404 unknown_act; live 16:56Z that became the Unreachable words). Answered from the hold:
+        # its read-back again while its window is open ("… Reply YES to book it."), else the hold_expired telling (P278).
+        return {"status": "read_back", "say": hold["said"]} if live(hold) and hold.get("said") else await expired(ctx.account, hold)
     r = await _send(ctx.account, OP.ACTS_STATUS, {"intent_id": hold["intent_id"]})
+    if not r.get("ok") and (KC.refusal(r).get("code"), KC.refusal(r).get("rule")) == (ERR.NOT_FOUND, "unknown_act"):
+        r = {"ok": True, "result": {"acts": []}}   # its page is out and nothing is paid yet: no act — §4.5 "Not paid yet" (below)
     if not r.get("ok"):
         return _refused(r)
     acts = list((r.get("result") or {}).get("acts") or [])

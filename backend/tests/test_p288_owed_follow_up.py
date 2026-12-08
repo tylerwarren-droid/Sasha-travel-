@@ -190,6 +190,39 @@ class PickCarriesTheList(_Harness):
             self.assertEqual(said, P262.READ_BACK)
         self.run_(go())
 
+    def test_any_news_while_held_and_unpaid_repeats_the_read_back(self):   # addendum 2 · live 16:56Z
+        from app.agent.fakes import Block
+        status_tool = [[Block(type="tool_use", id="t9", name="stay_status", input={})], [Block(type="text", text="")]]
+
+        async def go():
+            await self.say(P239.SAID, self.link())
+            said, _ = await self.say("1")
+            self.assertEqual(said, P262.READ_BACK)
+            said, _ = await self.say("any news?", status_tool)
+            self.assertEqual(said, P262.READ_BACK)                     # the hold's own read-back, ending "Reply YES to book it."
+            self.assertTrue(said.endswith("Reply YES to book it."))
+            self.assertEqual(self.fake.of("acts.status"), [])         # no act exists before payment: never asked
+            door = await SD._kept(ACCOUNT)                            # its window ran out: the hold_expired telling, never Unreachable
+            await SD._keep(ACCOUNT, hold={**door["hold"], "expires_at": "2020-01-01T00:00:00Z"})
+            said, _ = await self.say("any news?", status_tool)
+            self.assertEqual(said, SD.W["hold_expired"])
+        self.run_(go())
+
+    def test_any_news_after_the_pay_link_with_nothing_paid_is_not_paid_yet(self):
+        from app.agent.fakes import Block
+        self.fake.answers["acts.status"] = (404, {"ok": False, "error": {"code": "not_found", "message": "No such act.",
+                                                                          "details": {"rule": "unknown_act"}}})
+
+        async def go():
+            await self.say(P239.SAID, self.link())
+            await self.say("1")
+            said, _ = await self.say("YES")
+            self.assertEqual(said, P262.PAY_SAID)
+            said, _ = await self.say("any news?", [[Block(type="tool_use", id="t9", name="stay_status", input={})],
+                                                   [Block(type="text", text="")]])
+            self.assertEqual(said, SD.W["AWAITING_PAYMENT"])
+        self.run_(go())
+
     def test_the_bare_ask_is_never_a_message_on_its_own(self):
         import inspect
         from agapi import pending as PEND

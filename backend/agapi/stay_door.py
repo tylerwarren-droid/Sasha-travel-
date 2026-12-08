@@ -99,6 +99,9 @@ W = {
     # P271/P272 · "Paid, not booked" (DESIGN §4.5): a PAID stay's booking act ended FAILED / REFUSED / UNREACHABLE with no why of its own
     "paid_not_booked": "That booking didn't go through, so your card was not charged. If your bank shows a pending amount, it will drop "
                        "off within a few days. Would you like me to try again, or look at other dates or hotels?",
+    # P278 · the hold's price window ran out BEFORE anything was paid (its own expires_at, or AgAPI's hold_expired). §4.5 has NO row for
+    # it — EU asked (P278 report). Meanwhile §4.5's closest row is said, NAMED: "Paid, not booked" (it is true here — the card was not
+    # charged — and it ends in the offer a yes answers: try again, i.e. a fresh check of the same ask). The SAME words, never a copy.
     "confirmed": "You're booked at {hotel}, {nights} from {from_}. Your reservation number is {number}; we've emailed you a link to "
                  "manage it.",
     "manage_url": "You can also open your booking here: {url}. Please keep this link to yourself.",
@@ -112,6 +115,7 @@ W = {
 }
 #: P272 (Tyler's decision: YES) · a PAID stay ended by "gone", "price_changed" or "refused": §4.5's row, then this ONE sentence — the
 #: same words "paid_not_booked" says (asserted below, so the two can never drift)
+W["hold_expired"] = W["paid_not_booked"]   # P278 · interim, named above; EU's own row replaces this line
 PENDING = "If your bank shows a pending amount, it will drop off within a few days."
 assert PENDING in W["paid_not_booked"]
 FIELD_WORDS = {"given_name": "first name", "family_name": "surname", "email": "email address", "phone": "phone number"}
@@ -258,13 +262,14 @@ async def check_stay(ctx, a: dict) -> dict:
     body = {"hotel_id": hotel, **{f: a[f] for f in CHECK_FIELDS}, "profile": PROFILE}
     door = await _kept(ctx.account)
     kept = door.get("check") or {}
-    if kept.get("body") == body and (door.get(WAIT) or (door.get("hold") or {}).get("said")):
+    if kept.get("body") == body and (door.get(WAIT) or (live(door.get("hold")) and door["hold"].get("said"))):
         # P262 · the same hotel, dates and party while a step is under way or a hold is kept: nothing new is asked — the step stands
         if door.get(WAIT):
             watch(ctx.account)   # its watch, if a restart or a failure stopped it (a running one is left as it is)
         return stands(door)
     key = kept["key"] if kept.get("body") == body and kept.get("pending") else _new_key("stays", ctx.account, body)
-    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None, **{WAIT: None})   # a different ask: anew
+    # a different ask, or a kept hold whose window ran out (P278: never replayed — a FRESH check and hold through AgAPI): anew
+    await _keep(ctx.account, check={"key": key, "body": body, "pending": True}, hold=None, recheck=None, **{WAIT: None})
     r = await _send(ctx.account, OP.STAYS_CHECK, body, key)
     if _still(r):   # the seat is still reading: the SAME act again after AgAPI's Retry-After, its answer delivered unprompted (P262)
         return await _wait(ctx.account, {"step": "check", "op": OP.STAYS_CHECK, "key": key, "body": body}, r)
@@ -351,6 +356,9 @@ async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
         await _keep(account, **{WAIT: None})
         return {"status": "refused", "say": W["unreachable"]}
     b = check["body"]
+    if not live({"hold_id": res.get("hold_id"), "expires_at": res.get("expires_at")}):   # P278 · a replayed answer past its window
+        await _keep(account, **{WAIT: None})
+        return await expired(account, {"hold_id": None, "body": b}) if res.get("expires_at") else _no_expiry(account)
     terms = W["rb_terms_no"] if pick.get("refundable") == "no" else _terms(pick)
     said = W["read_back"].format(
         hotel=check["hotel_name"], room=pick.get("room_name") or "", board=_board(pick), nights=_n(b["nights"], "night", "nights"),
@@ -359,8 +367,45 @@ async def read_back_of(account: str, rate: int, h: dict, at) -> dict:
     await _keep(account, hold={"hold_id": res["hold_id"], "intent_id": res["intent_id"], "item_ref": check.get("item_ref"),
                                "read_back_id": (res.get("read_back") or {}).get("read_back_id"),   # P269 · how its outcome finds it
                                "body": b,   # P272 · its own ask: a price_changed ending re-checks THIS (ended)
+                               "expires_at": res["expires_at"],   # P278 · AgAPI's own window: live() is the one test
                                "at": at.isoformat(), "said": said}, **{WAIT: None})
     return {"status": "read_back", "say": said}
+
+
+def live(hold: Optional[dict]) -> bool:
+    """P278 · THE ONE test of a kept hold: it stands only while AgAPI's own expires_at (trip.hold's, kept with it) is ahead. No expires_at
+    (a hold kept before P278, or an answer without one) is NOT live — unknown is not yes. Every reader that would SAY or ACT ON a kept
+    hold's read-back asks this (check_stay / stands, stay_pay_link, agapi/pending); its outcome (stay_status, landed, SENT) never does —
+    a paid hold's ending is told whenever it comes."""
+    from datetime import datetime, timezone
+    from sasha_clock import real_now
+    try:
+        t = datetime.fromisoformat(str((hold or {}).get("expires_at") or "").replace("Z", "+00:00"))
+        return bool((hold or {}).get("hold_id")) and t.tzinfo is not None and t > real_now(timezone.utc)
+    except ValueError:
+        return False
+
+
+async def expired(account: str, hold: dict) -> dict:
+    """P278 · THE ONE telling of a hold whose window ran out before payment — by its own expires_at or by AgAPI's hold_expired: the hold is
+    dropped (never said or paid again), its own ask is kept as `recheck` (a yes runs a FRESH check of it: agapi/pending → check_stay), and
+    §4.5's words are said (W["hold_expired"])."""
+    if ((await _kept(account)).get("hold") or {}).get("hold_id") == hold.get("hold_id"):
+        await _keep(account, hold=None, recheck=hold.get("body") or None)
+    log.info("[stay_door] the kept hold's window ran out before payment: hold_expired words, a yes re-checks")
+    return {"status": "hold_expired", "say": W["hold_expired"]}
+
+
+def recheck_args(body: Optional[dict]) -> Optional[dict]:
+    """P278 · check_stay's arguments for a kept ask (an expired hold's `recheck`): the same hotel, dates and party — never a replay."""
+    if not body or not body.get("hotel_id"):
+        return None
+    return {"hotel": body["hotel_id"], **{f: body.get(f) for f in CHECK_FIELDS}}
+
+
+def _no_expiry(account: str) -> dict:
+    log.warning("[stay_door] trip.hold gave no expires_at: no §4.5 row, Unreachable words, nothing kept for a YES")
+    return {"status": "refused", "say": W["unreachable"]}
 
 
 def stands(door: dict) -> dict:
@@ -474,9 +519,13 @@ async def stay_pay_link(ctx, a: dict) -> dict:
         return {"status": "checking", "say": W["stand_by"]}
     if not hold.get("hold_id"):
         return {"status": "nothing_held", "say": W["rates_tail"]}
+    if not live(hold):   # P278 · its window ran out: never sent to AgAPI as if it stood
+        return await expired(ctx.account, hold)
     if hold.get("at", "") >= ctx.started.isoformat() or not explicit_yes(getattr(ctx, "user_said", "") or ""):
         return {"status": "ask", "say": "Reply YES to book it."}
     r = await _send(ctx.account, OP.TRIPS_PAYMENT_PAGE, {"hold_id": hold["hold_id"]})
+    if not r.get("ok") and KC.refusal(r).get("code") == ERR.HOLD_EXPIRED:   # P278 · AgAPI's own word that the window ran out
+        return await expired(ctx.account, hold)
     if not r.get("ok"):
         return _refused(r)
     url = (r.get("result") or {}).get("payment_url")
@@ -721,4 +770,4 @@ def tools() -> List[dict]:
 
 
 __all__ = ["check_stay", "hold_stay", "stay_pay_link", "stay_status", "cancel_stay", "tools", "hotel_of", "outcome_say", "picked",
-           "restore", "watch", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]
+           "restore", "watch", "live", "expired", "recheck_args", "rates_of", "read_back_of", "stands", "WAIT", "KIND", "SENT", "EVENTS", "landed", "NotYet"]

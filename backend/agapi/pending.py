@@ -14,6 +14,7 @@ The record is the conversation's (s2_memory `pending`, Sasha 349's one record), 
   stay_pick  a rate list said → a bare number (or "rate N") IS hold_stay(that rate)
   yes·stay   a stay read-back said → a yes IS stay_pay_link
   stay_wait  a check or hold AgAPI is still doing → any bare reply hears that it is on its way (delivered unprompted)
+  stay_recheck  P278 · a kept hold's window ran out (stay_door.expired said so) → a yes IS a FRESH check of that same ask (check_stay)
 … each checked against what's live (a read-back still in its 15 minutes, the pick's payment still open). And, read from the basket itself,
 a payment under way (never copied into the record).
 
@@ -96,7 +97,7 @@ async def now(account: str) -> Dict[str, Any]:
     return {"now": cur, "payment": await payment(account)}
 
 
-STAY_KINDS = ("stay_pick", "stay_wait")
+STAY_KINDS = ("stay_pick", "stay_wait", "stay_recheck")
 
 
 async def _stay_now(account: str, p: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -107,7 +108,10 @@ async def _stay_now(account: str, p: Dict[str, Any]) -> Optional[Dict[str, Any]]
     if door.get(SD.WAIT):
         return {"kind": "stay_wait", "scope": "stay", "step": door[SD.WAIT].get("step"), "at": p.get("at")}
     if p.get("kind") == "yes" and (door.get("hold") or {}).get("hold_id"):
+        # the yes goes to stay_pay_link, which asks stay_door.live (P278): an expired hold hears the hold_expired words, never a link
         return {"kind": "yes", "scope": "stay", "at": p.get("at")}
+    if p.get("kind") == "stay_recheck" and SD.recheck_args(door.get("recheck")) and not door.get("hold"):
+        return {"kind": "stay_recheck", "scope": "stay", "args": SD.recheck_args(door["recheck"]), "at": p.get("at")}
     if p.get("kind") == "stay_pick" and ((door.get("check") or {}).get("rates")) and not door.get("hold"):
         return {"kind": "stay_pick", "scope": "stay", "rates": len(door["check"]["rates"]), "at": p.get("at")}
     return None
@@ -146,6 +150,8 @@ def resolve_yes(state: Dict[str, Any]) -> Dict[str, Any]:
         return {"do": "stay_pay_link"}
     if cur and cur.get("kind") == "stay_wait":
         return {"do": "say", "line": _stand_by(), "card": False}
+    if cur and cur.get("kind") == "stay_recheck":   # P278 · "try again?" after an expired hold: a FRESH check of the same ask
+        return {"do": "check_stay", "args": dict(cur["args"])}
     if cur and cur.get("kind") == "stay_pick":   # a yes to a rate list: which one is still theirs to say
         from agapi.stay_door import W
         return {"do": "say", "line": W["rates_tail"], "card": False}

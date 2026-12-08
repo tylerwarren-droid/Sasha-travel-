@@ -1272,8 +1272,9 @@ async def turn(account: str, message: str, history: List[dict], session: Optiona
             if _sd is None and _NA.heard(message) in ("yes", "book"):
                 _sd = _PEND.resolve_yes(_pst)
         if _sd:
-            if _sd["do"] in ("hold_stay", "stay_pay_link"):
+            if _sd["do"] in ("hold_stay", "stay_pay_link", "check_stay"):   # P278 · check_stay: the yes after an expired hold
                 _r = await API.call(ctx, _sd["do"], {**({"rate": _sd["rate"]} if _sd["do"] == "hold_stay" else {}),
+                                                     **(_sd.get("args") or {}),
                                                      "idempotency_key": ctx.turn})   # THIS instruction's own id (the act's key is the door's)
                 _sdline = (_r.get("result") or {}).get("say") if _r.get("ok") else None
                 _sdline = _sdline or __import__("agapi.stay_door", fromlist=["W"]).W["unreachable"]

@@ -236,3 +236,74 @@ from agapi.venue_submit import WA as GW_WA   # noqa: E402 — the inbound's door
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaidEndingFromAgapiLive(unittest.TestCase):
+    """P288 addendum 3 · live 8 Dec 17:34:55Z (retried 17:45:45Z): agapi-live's act.failed for Tyler's paid, unpressed stay was refused
+    "wrong_mode" → 401, so "Paid, not booked" never reached him. Its EXACT shape: webhooks.emit's compact JSON, mode = config.MODE
+    ("test", a constant on every AgAPI host), signed with the LIVE endpoint's secret. Replayed through the real booking router and the
+    real WhatsApp send, with the guest's inbound already answered (the one-answer rule must not block an ending)."""
+
+    def setUp(self):
+        from tests import test_p269_booked_told as P269
+        self.P269 = P269
+        P269.Told.setUp(self)
+        self.twilio = Sender()
+        window = datetime.now(timezone.utc) - timedelta(minutes=30)
+
+        async def get_state(key):
+            return {"last_inbound_at": window}
+        GW.STORE.get_state = get_state
+        for p in (mock.patch.object(LE, "WA_SEND", None), mock.patch.object(GW, "SENDER", self.twilio),
+                  mock.patch.object(GW, "_record_out", mock.AsyncMock()), mock.patch.object(CH, "_wa_linked", mock.AsyncMock(return_value=True)),
+                  mock.patch.object(CH, "s2_open", lambda a: False),
+                  mock.patch.dict(os.environ, {"SASHA_GUEST_WHATSAPP_TO": "whatsapp:+14155238886",
+                                               self.P269.AW.SECRET["sandbox"]: self.P269.TEST_SECRET})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(GW._ANSWERED.pop, MID, None)
+
+    say, landed, link, paid, post = (P262.Steps.say, P262.Steps.landed, P262.Steps.link, None, None)
+
+    def test_agapi_live_s_act_failed_reaches_the_guest_once(self):
+        P269 = self.P269
+        self.fake.answers["acts.status"] = W5ok({"acts": [{"act_id": "act_w5", "intent_id": "int_w5", "updated_at": "2037-01-01T00:00:00Z",
+                                                       "outcome": {"kind": "FAILED", "why": "not_pressed"}, "evidence_id": "evd_w5"}]})
+
+        async def go():
+            await P269.Told.paid(self)                                     # link → rates → 1 → read-back → YES → the pay link
+            GW._ANSWERED[MID] = None                                       # that inbound was answered (the pay link)
+            raw = P269.emitted("act.failed", P269.FAILED(), mode="test")   # agapi-live's own body: mode "test"
+            tok = GW_WA.set(dict(WA))                                      # even inside the answered inbound's context
+            try:
+                r = await P269.Told.post(self, raw, P269.signed(P269.SECRET, raw))
+                self.assertEqual((r.status_code, r.json()), (200, {"ok": True}))
+                self.assertEqual(self.twilio.sent, [SD.W["paid_not_booked"]])            # "Paid, not booked", sent
+                again = await P269.Told.post(self, raw, P269.signed(P269.SECRET, raw))   # 17:45:45Z's retry
+                self.assertEqual(again.status_code, 200)
+                self.assertEqual(self.twilio.sent, [SD.W["paid_not_booked"]])            # once
+            finally:
+                GW_WA.reset(tok)
+        self.run_(go())
+
+    def test_another_host_s_event_for_this_stay_is_ignored_and_forgeries_refused(self):
+        P269 = self.P269
+
+        async def go():
+            await P269.Told.paid(self)
+            raw = P269.emitted("act.failed", P269.FAILED(), mode="test")
+            r = await P269.Told.post(self, raw, P269.signed(P269.TEST_SECRET, raw))   # the sandbox's signature: this stay is on live
+            self.assertEqual(r.status_code, 200)
+            for header in (None, P269.signed("whsec_" + "F" * 40, raw)):              # unsigned, forged
+                self.assertEqual((await P269.Told.post(self, raw, header)).status_code, 401)
+            self.assertEqual(self.twilio.sent, [])
+            self.assertEqual(self.fake.of("acts.status"), [])                         # nothing was even read for them
+        self.run_(go())
+
+    def run_(self, coro):
+        import asyncio
+        return asyncio.run(coro)
+
+
+from tests.test_w5_stay_door import ok as W5ok   # noqa: E402
+from tests import test_w5_stay_door as W5        # noqa: E402

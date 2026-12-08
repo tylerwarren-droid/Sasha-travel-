@@ -78,13 +78,16 @@ class Signature(unittest.TestCase):
                 AW.open_(VECTOR["raw_body"].encode(), VECTOR["header"])
         self.assertEqual((e.exception.status, e.exception.rule), (503, "webhook_secret_not_configured"))
 
-    def test_the_secret_names_the_agapi_and_the_mode_must_be_its(self):
+    def test_the_secret_names_the_agapi_never_the_body_s_mode(self):
+        """P288 · AgAPI writes mode = config.MODE, "test" on EVERY host — agapi-live's genuine event carries it. The secret is the proof."""
         raw = emitted("act.confirmed", CONFIRMED(), mode="test")
         with mock.patch.dict(os.environ, {AW.SECRET["live"]: SECRET, AW.SECRET["sandbox"]: TEST_SECRET}):
-            self.assertEqual(AW.open_(raw.encode(), signed(TEST_SECRET, raw))["mode"], "test")   # the sandbox's secret, a test event
-            with self.assertRaises(AW.Refused) as e:
-                AW.open_(raw.encode(), signed(SECRET, raw))                                      # live's secret on a test event
-            self.assertEqual(e.exception.rule, "wrong_mode")
+            self.assertEqual(AW.open_(raw.encode(), signed(TEST_SECRET, raw))[0], "sandbox")
+            self.assertEqual(AW.open_(raw.encode(), signed(SECRET, raw))[0], "live")     # agapi-live's own shape: accepted, as live
+            for header in (None, signed("whsec_" + "F" * 40, raw)):                      # unsigned, forged: refused
+                with self.assertRaises(AW.Refused) as e:
+                    AW.open_(raw.encode(), header)
+                self.assertEqual(e.exception.status, 401)
 
 
 class Told(unittest.TestCase):

@@ -102,9 +102,13 @@ class StayDoor(unittest.TestCase):
         for p in (mock.patch.object(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(self.fake.handler), **kw)),
                   mock.patch.object(AR, "client_for", mock.AsyncMock(return_value=("https://agapi.invalid", "agp_test_w5"))),
                   mock.patch.object(VS, "end_user", end_user), mock.patch.object(M, "kind", kept), mock.patch.object(M, "put_kind", put),
+                  mock.patch.object(VS, "target", mock.AsyncMock(return_value="live")),   # P288 · the AgAPI this guest's stay is on
                   mock.patch.object(HOME, "note", note)):
             p.start()
             self.addCleanup(p.stop)
+        from booking_signer import live_events as LE   # P288 · its said-once cache reads this test's memory, not an earlier test's
+        LE._CLOSED.clear()
+        self.addCleanup(LE._CLOSED.clear)
         self.clock = datetime(2037, 1, 1, tzinfo=timezone.utc)
 
     def turn(self, fn, a=None, said="", wa=True):

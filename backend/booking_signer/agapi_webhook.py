@@ -6,7 +6,10 @@ Nothing else is read from an event.
   W3  every delivery carries `AgAPI-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`: checked over the RAW bytes, in
       constant time, and refused when t is more than 5 minutes old (vector W-3). Unsigned, malformed, mismatched or stale → 401, nothing read.
   W6  each AgAPI (live, sandbox) has its own endpoint and its own secret (webhooks.register shows it ONCE): the secret that verifies the
-      body names the AgAPI, and the body's `mode` must be that AgAPI's (live ↔ "live", sandbox ↔ "test") — else 401.
+      body names the AgAPI — THE proof of which AgAPI sent it. P288 · the body's `mode` is NOT read for that: AgAPI writes config.MODE
+      there, a constant "test" on every host (agapi_service/config.py MODE = "test"; webhooks.emit), so agapi-live's genuine ending of
+      Tyler's paid stay (8 Dec 17:34:55Z) carried mode "test" and was refused as wrong_mode. An event acts only on a stay made on the
+      AgAPI that signed it (stay_door: venue_submit.target of the account — the route that made the hold); another host's is ignored.
   ⛔  fails CLOSED: no secret configured → 503, nothing read. The secrets are env vars by NAME only (SECRET below), set by Tyler from the
       one-shot registration (scripts/agapi_webhook_register.py); never logged, never printed.
   W4  at least once, no order: the door tells each hold's ending once (its own record), so a repeat is answered 200 and does nothing.
@@ -64,8 +67,8 @@ def verify(secret: str, header: Optional[str], raw: bytes, now: Optional[float] 
     return True, None
 
 
-def open_(raw: bytes, header: Optional[str], now: Optional[float] = None) -> Dict[str, Any]:
-    """→ the verified event, or Refused. The AgAPI whose secret verifies it must be the one its `mode` names."""
+def open_(raw: bytes, header: Optional[str], now: Optional[float] = None) -> Tuple[str, Dict[str, Any]]:
+    """→ (the AgAPI whose secret verified it, the event), or Refused."""
     secrets_ = configured()
     if not secrets_:
         raise Refused(503, "webhook_secret_not_configured")
@@ -77,9 +80,11 @@ def open_(raw: bytes, header: Optional[str], now: Optional[float] = None) -> Dic
                 ev = json.loads(raw)
             except Exception:
                 raise Refused(400, "bad_body") from None
-            if not isinstance(ev, dict) or ev.get("mode") != MODE[target]:
-                raise Refused(401, "wrong_mode")
-            return ev
+            if not isinstance(ev, dict):
+                raise Refused(400, "bad_body")
+            if ev.get("mode") != MODE[target]:   # AgAPI's own label (a constant "test" today, P288): logged, never the proof
+                log.info("[agapi_webhook] signed by %s's secret; the body says mode %s", target, str(ev.get("mode"))[:8])
+            return target, ev
         if why == "stale":   # the MAC matched: it is this AgAPI's, only too old — never tried against the other secret
             break
     raise Refused(401, why or "unsigned")
@@ -89,20 +94,20 @@ async def receive(raw: bytes, header: Optional[str]) -> Tuple[int, Dict[str, Any
     """The route's one call → (status, body). Logs the event and what was done — never a secret, an id of a person, or a number."""
     from agapi import stay_door as SD
     try:
-        ev = open_(raw, header)
+        target, ev = open_(raw, header)
     except Refused as e:
         log.warning("[agapi_webhook] refused: %s", e.rule)
         return e.status, {"ok": False, "rule": e.rule}
     if ev.get("event") == SD.JOB_EVENT:   # P284 · a seat job of Sasha's ended (W7): its wait's act is asked again and said once
         try:
-            done = await SD.job_finished(ev)
+            done = await SD.job_finished(ev, target)
         except Exception as e:   # not handled (it is marked handled only once it is): AgAPI delivers it again (W4)
             log.warning("[agapi_webhook] %s not handled (%s): AgAPI delivers again", ev.get("event"), type(e).__name__)
             return 503, {"ok": False, "rule": "not_yet"}
         log.info("[agapi_webhook] %s (%s) → %s", ev.get("event"), done.get("state") or "-", done.get("why"))
         return 200, {"ok": True}
     try:
-        done = await SD.landed(ev)
+        done = await SD.landed(ev, target)
     except SD.NotYet as e:
         log.warning("[agapi_webhook] %s not told yet (%s): AgAPI delivers again", ev.get("event"), e)
         return 503, {"ok": False, "rule": "not_yet"}

@@ -575,7 +575,7 @@ JOB_EVENT = "job.finished"
 PUSHED, PUSHED_KEEP = "pushed", 20
 
 
-async def job_finished(event: dict) -> Dict[str, Any]:
+async def job_finished(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
     """P284 · AgAPI says a seat job a request of Sasha's opened has ended (a NUDGE, never proof — W5): the wait it belongs to is found by
     data.job {operation, idempotency_key}; the SAME act is sent again with the SAME key at once — done → its answer; refused / expired →
     its own named refusal (any reason, known or not) — and landed through _land (said once, unprompted). No such wait → nothing."""
@@ -587,6 +587,9 @@ async def job_finished(event: dict) -> Dict[str, Any]:
     for account, door in await M.accounts_with(KIND):
         w = (door or {}).get(WAIT) or {}
         if w.get("key") == key and w.get("op") == op:
+            if not await _same_host(account, target):
+                log.warning("[stay_door] job.finished signed by %s, but this wait is on another AgAPI: ignored", target)
+                return {"told": False, "why": "other_host"}
             r = await _send(account, w["op"], w["body"], w["key"])
             got = await _land(account, w, r, webhook_id=wid or None)
             if got is False:
@@ -782,7 +785,14 @@ async def _sent_of(read_back_id: str):
     return None, None
 
 
-async def landed(event: dict) -> Dict[str, Any]:
+async def _same_host(account: str, target: Optional[str]) -> bool:
+    """P288 · the AgAPI that signed an event is the one this account's stay acts went to (venue_submit.target: the ONE route that made
+    the hold) — an event from another host is never acted on for it. No target (a caller inside Sasha): the route itself."""
+    from agapi import venue_submit as VS
+    return target is None or await VS.target(account) == target
+
+
+async def landed(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
     """AgAPI says a paid stay's act ended (a NOTIFICATION, never proof — W5). → what was done, for the log.
       · its read-back → the hold whose pay link this door sent (SENT); no such hold → nothing (another door's act, or none of Sasha's)
       · told once: the hold records the ending it told, so a second delivery (W4: at least once) tells nothing
@@ -800,6 +810,9 @@ async def landed(event: dict) -> Dict[str, Any]:
     account, sent = await _sent_of(rb)
     if not account:
         return {"told": False, "why": "no_hold"}
+    if not await _same_host(account, target):
+        log.warning("[stay_door] %s signed by %s, but this stay was made on another AgAPI: ignored", event.get("event"), target)
+        return {"told": False, "why": "other_host"}
     if sent.get("told"):
         return {"told": False, "why": "already_told"}
     r = await _send(account, OP.ACTS_STATUS, {"intent_id": sent["intent_id"]})
@@ -822,7 +835,8 @@ async def landed(event: dict) -> Dict[str, Any]:
             log.warning("[stay_door] CONFIRMED, but the person has no verified WhatsApp link: no booking read, Unreachable words")
     else:
         out = await ended(SimpleNamespace(account=account, started=None), o, sent)
-    await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"))
+    # P288 · a paid stay's ending is the follow-up its pay link promised: its own outbound, sent once — never a second answer
+    await CH.tell(account, out["say"], news_key=f"stay:{rb}", news_url=out.get("open"), owed=f"ending:{rb}")
     await M.note_pending(account, [{"tool": "stay_status", "ok": True, "status": out.get("status")}], out["say"])
     return {"told": True, "kind": kind}
 

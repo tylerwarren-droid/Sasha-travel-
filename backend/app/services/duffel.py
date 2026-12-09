@@ -74,6 +74,31 @@ def _json_object(raw: str) -> Optional[dict]:
         return None
 
 
+def _dates_from_the_one_reader(data: dict, message: str, context: str = "") -> None:
+    """P307 · THE DAY THE GUEST NAMED is read by Sasha's ONE date reader (agapi.said.days_in, Sasha 381f) against the lived day
+    (sasha_clock.today), never by the model: "14 November" said on 9 December is 14 November NEXT year. The model read it as this
+    year's (past) day, Duffel refused it (422 "must be after"), and the guest was answered from the legacy list instead. The words are
+    this turn's, else the latest guest turn in the conversation that names a day. When the reader reads no day (e.g. "next Friday",
+    which it never guesses), the model's date stands only if it is a real date not yet past; otherwise it is missing, and asked."""
+    from agapi import said as SD
+    today = _CLOCK.today()
+    turns = [message or ""] + [ln.split(":", 1)[1] for ln in reversed((context or "").splitlines()) if ln.startswith("user:")]
+    said = next((d for d in (SD.days_in(t, today) for t in turns) if d), [])
+    if said:
+        data["departure_date"] = said[0].isoformat()
+        data["return_date"] = said[1].isoformat() if data.get("return_date") and len(said) > 1 else data.get("return_date")
+
+    def real(v) -> Optional[str]:
+        try:
+            d = date.fromisoformat(str(v))
+        except (TypeError, ValueError):
+            return None
+        return d.isoformat() if d >= today else None
+    data["departure_date"] = real(data.get("departure_date"))
+    ret = real(data.get("return_date"))
+    data["return_date"] = ret if ret and data["departure_date"] and ret >= data["departure_date"] else None
+
+
 async def _extract_search(message: str, context: str = "", dest_hint: str = "") -> dict:
     """Use Sasha's existing fast model only to structure what the guest already said.
 
@@ -126,6 +151,7 @@ Rules:
 
     if not data.get("destination_query") and dest_hint and dest_hint.lower() != "vietnam":
         data["destination_query"] = dest_hint
+    _dates_from_the_one_reader(data, message, context)
     try:
         adults = int(data.get("adults") or 1)
     except (TypeError, ValueError):

@@ -235,11 +235,11 @@ class PlatformCheckIsAFixture(Base):
 
 
 class NoEnvListDecidesAccess(unittest.TestCase):
-    """No code (outside the tests, scripts/cr1_demo.py and scripts/live_suite.py tooling) reads an env person list; SASHA_SWITCHING
+    """No code (outside the tests and scripts/cr1_demo.py tooling; P307: live_suite.py reads the founder's record now) reads an env person list; SASHA_SWITCHING
     is a kill switch compared only to "all"; SASHA_PLATFORM_CHECK_ACCOUNTS is read nowhere."""
     LISTS = ("SASHA_CALLS_ACCOUNTS", "SASHA_GMAIL_ACCOUNTS", "SASHA_S2_DEMO_ACCOUNTS", "SASHA_OUTLOOK_ACCOUNTS",
              "SASHA_REAL_CONTACT_ACCOUNTS", "SASHA_DEMO_STANDIN", "SASHA_REHEARSAL", "SASHA_FOUNDER_EMAIL", "SASHA_PLATFORM_CHECK_ACCOUNTS")
-    ALLOWED = {"scripts/cr1_demo.py", "scripts/live_suite.py"}
+    ALLOWED = {"scripts/cr1_demo.py"}   # P307: live_suite.py removed — it reads the founder record
 
     def sources(self):
         root = pathlib.Path(__file__).resolve().parent.parent

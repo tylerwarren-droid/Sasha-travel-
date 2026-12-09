@@ -96,8 +96,8 @@ WHO = {
     "booking_signer/perf_ops.py": "nobody — the providers' base URLs for a health ping",
     "agapi/agapi_health.py": "the founder — an alert",
     "app/services/model_health.py": "the founder — an alert",
+    "scripts/live_suite.py": "the founder — the scheduled suite's failure alert (P307: his record's address)",
     "app/api/payments.py": "the GUEST — their payment confirmation",
-    "scripts/live_suite.py": "the founder — a manual suite's own mail",
 }
 
 

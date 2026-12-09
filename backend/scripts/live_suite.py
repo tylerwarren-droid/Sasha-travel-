@@ -3,8 +3,9 @@
 The deploy gate (scripts/gate.py) replays recorded Duffel answers, so a Duffel timeout, a rate limit or a withdrawn TEST fare can
 no longer stop a deploy. Whether Duffel ITSELF still answers as recorded is this suite's job: the same flight suite, against
 Duffel TEST for real, every SASHA_LIVE_SUITE_HOURS (default 6; 0 = off), each run in its own process (the suite swaps module
-functions for its scratch guest — never inside the serving process). A failure is logged and emailed to SASHA_FOUNDER_EMAIL with
-the failing lines; a pass is logged only.
+functions for its scratch guest — never inside the serving process). A failure is logged and emailed to the founder with the failing
+lines; a pass is logged only. P307 · the founder's address is his record's (model_health._founder_address, as every health alert):
+SASHA_FOUNDER_EMAIL was retired on 13 Oct (Sasha 254), and reading it left every failure since unsent.
 """
 from __future__ import annotations
 
@@ -40,18 +41,43 @@ async def run_once() -> dict:
     return {"ok": p.returncode == 0 and not fails, "summary": summary, "fails": fails}
 
 
-async def _alert(r: dict) -> None:
-    to = os.getenv("SASHA_FOUNDER_EMAIL", "").strip()
+#: P307 · the sender (tests put their own here); None → live_events.send_email, the one sender every health alert uses
+SEND = None
+
+
+async def _alert(r: dict) -> dict:
+    """ONE email to the founder per failed run: the summary and the failing lines. His address is never logged."""
+    from app.services import model_health as MH
+    to = await MH._founder_address()
     if not to:
-        log.error("[live_suite] FAILED and no SASHA_FOUNDER_EMAIL to alert: %s", r["summary"])
-        return
-    from booking_signer import emailing as E, ladder_routes as LR
-    sent = await E.send(LR.HTTP, {"from": os.getenv("SASHA_EMAIL_FROM", "").strip(), "to": to,
-                                  "subject": "Sasha · the live Duffel suite FAILED (deploys are not blocked)",
-                                  "text": "\n".join([r["summary"], ""] + r["fails"][:20] +
-                                                    ["", "The deploy gate replays recorded Duffel answers; this scheduled run checks Duffel itself."])})
-    if not sent.sent:
-        log.error("[live_suite] the alert email was not sent: %s", sent.why)
+        log.error("[live_suite] FAILED and no founder address to tell: %s", r["summary"])
+        return {"sent": False, "why": "no founder address"}
+    msg = {"from": os.getenv("SASHA_EMAIL_FROM", "").strip(), "to": to,
+           "subject": "Sasha · the live Duffel suite FAILED (deploys are not blocked)",
+           "text": "\n".join([r["summary"], ""] + r["fails"][:20] +
+                             ["", "The deploy gate replays recorded Duffel answers; this scheduled run checks Duffel itself."])}
+    try:
+        if SEND is not None:
+            sent = await SEND(msg)
+        else:
+            from booking_signer import live_events as LE
+            sent = await LE.send_email(msg)
+    except Exception as e:
+        sent = {"sent": False, "why": type(e).__name__}
+    log.error("[live_suite] FAILED — founder told: %s", {k: v for k, v in (sent or {}).items() if k != "to"})
+    return sent
+
+
+async def check() -> dict:
+    """One scheduled run: the suite, then — on a failure — the founder told (_alert). → the run's result."""
+    r = await run_once()
+    LAST.clear(); LAST.update(r)
+    if r["ok"]:
+        log.info("[live_suite] %s", r["summary"])
+    else:
+        log.error("[live_suite] %s — %s", r["summary"], r["fails"][:5])
+        await _alert(r)
+    return r
 
 
 async def _forever() -> None:
@@ -59,13 +85,7 @@ async def _forever() -> None:
     await asyncio.sleep(20 * 60)   # not at boot: the deploy just passed its gate
     while True:
         try:
-            r = await run_once()
-            LAST.clear(); LAST.update(r)
-            if r["ok"]:
-                log.info("[live_suite] %s", r["summary"])
-            else:
-                log.error("[live_suite] %s — %s", r["summary"], r["fails"][:5])
-                await _alert(r)
+            await check()
         except Exception as e:
             log.error("[live_suite] did not run: %s: %s", type(e).__name__, e)
         await asyncio.sleep(hours * 3600)

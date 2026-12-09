@@ -105,13 +105,16 @@ W = {
     "confirmed": "You're booked at {hotel}, {nights} from {from_}. Your reservation number is {number}; we've emailed you a link to "
                  "manage it.",
     "manage_url": "You can also open your booking here: {url}. Please keep this link to yourself.",
-    "cancel_non_refundable": "This booking is non-refundable, so it can't be cancelled for a refund.",
     "cancel_review": "This booking can't be cancelled here. Contact us and quote your reservation number.",
     "cancel_closed": "This booking can no longer be changed.",
     "cancelled": "Cancelled. {amount} is on its way back to your card; banks take 5–7 working days.",
+    # P298 · a CONFIRMED cancel whose act refunds nothing (its rate kept it all, or no refund was promised)
+    "cancelled_no_refund": "Cancelled. This rate had no refund, so nothing is returned.",
+    # P298 · the cancel's quote ends with the tap — the guest's yes is their own tap on the manage link that reached them (AP5, §3.5)
+    "cancel_tap": "Tap here to cancel: {url}",
+    "cancelling": "Cancelling now — I'll message you here when it's done.",
+    "cancel_failed": "That cancel didn't go through, so your booking stands.",
     "cancel_unknown": "We're confirming the cancellation with the hotel and will email you when it's done.",
-    # §4.5's interim row (P200): it goes when the door can press a cancel — see NEEDS' cancel_proof and cancel_refund
-    "cancel_not_yet": "Cancelling from here isn't available yet, so nothing was cancelled and your booking stands.",
 }
 #: P272 (Tyler's decision: YES) · a PAID stay ended by "gone", "price_changed" or "refused": §4.5's row, then this ONE sentence — the
 #: same words "paid_not_booked" says (asserted below, so the two can never drift)
@@ -123,13 +126,7 @@ BOARD = {"room_only": "room only", "breakfast": "breakfast", "half_board": "half
          "all_inclusive": "all inclusive"}   # §2's list in words; "unknown" omits the board phrase (§3.1)
 ORDER = {"yes": 0, "unknown": 1, "no": 2}   # §4.5: refundable first, then unknown, then non-refundable — each group in the order read
 #: ⛔ Steps whose words need a fact AgAPI doesn't give Sasha yet — refused BY NAME (nothing composed, the Unreachable words said, logged):
-NEEDS = {
-    "cancel_proof": "a stay's trip.cancel yes is attested only by session manage_link {manage_token} (AP5, stay_booking.proof_of), and "
-                    "stays.manage's door form gives the token only inside manage_url — CR: a field for it (§3.6.1 'the WhatsApp cancel "
-                    "carries that same token')",
-    "cancel_refund": "§4.5's free / penalty offer names what goes back to the card, and no field carries it (trip.cancel's approval_required "
-                     "gives only lines; stays.manage gives paid and cancel_cost) — CR: the read-back's refund {amount_minor, currency}",
-}
+NEEDS: Dict[str, str] = {}   # P298 · empty: the cancel's yes is the guest's tap on their manage link, and its refund is the act's own
 #: P259 · trip.hold's read_back.lines for a stay are AgAPI's stay_booking.stay_terms, in its order: the hotel, the dates, the guest, THE
 #: MONEY (money_line), the cancellation. The contract's lines carry no label ("the exact words, in order"), so this position is AgAPI's
 #: fact held here — a DEBT (CR: name the money line, or give trip.hold `amounts`). A read-back of any other shape is not said: the
@@ -162,12 +159,12 @@ def _n(k: int, one: str, many: str) -> str:
 
 # ── the transport: the venues family's AgAPI and its own key, as every Sasha booking call (venue_submit._call) ───────────────────
 
-async def _send(account: str, op: str, body: dict, key: Optional[str] = None) -> Dict[str, Any]:
+async def _send(account: str, op: str, body: dict, key: Optional[str] = None, approval: Optional[str] = None) -> Dict[str, Any]:
     from agapi import agapi_route as AR, venue_submit as VS
     if key is None:
-        return await VS._call(account, op, body)
+        return await VS._call(account, op, body, approval=approval)
     with AR.act_key(key):   # the key made ONCE for this step: a retry is the same act
-        return await VS._call(account, op, body)
+        return await VS._call(account, op, body, approval=approval)
 
 
 def _new_key(prefix: str, *parts: Any) -> str:
@@ -769,7 +766,7 @@ async def confirmed(ctx, hold: dict, door: Optional[dict] = None) -> dict:
 # ── P269 · the paid stay's outcome, told on its door when AgAPI says it landed (webhooks act.confirmed / act.failed) ──────────────
 
 #: AgAPI's events this door hears (webhooks.register's `events`, scripts/agapi_webhook_register.py): the two endings of a paid stay
-EVENTS = ("act.confirmed", "act.failed")
+EVENTS = ("act.confirmed", "act.failed", "act.cancelled", "approval.given")   # P298: a cancel's yes (the tap) and its ending
 
 
 class NotYet(Exception):
@@ -805,6 +802,10 @@ async def landed(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
     from agapi import s2_memory as M
     from types import SimpleNamespace
     rb = str(((event or {}).get("data") or {}).get("read_back_id") or "")
+    if (event or {}).get("event") == "approval.given":   # P298 · the guest tapped: their cancel goes ahead
+        return await cancel_tapped(event, target)
+    if (event or {}).get("event") == "act.cancelled" or ((event or {}).get("event") == "act.failed" and not rb):
+        return await cancel_ended(event, target)   # P298 · a cancel's ending, keyed on its act (a cancel has no read_back_id)
     if (event or {}).get("event") not in EVENTS or not rb:
         return {"told": False, "why": "not_a_stay_ending"}
     account, sent = await _sent_of(rb)
@@ -843,7 +844,21 @@ async def landed(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
 
 # ── 9 · cancel: §4.5 by the booking's own cancellation and cancel_cost ───────────────────────────────────────────────────────────────
 
+CANCEL = "cancel"   # P298 · the door's record of the cancel it quoted: {booking_act, item_ref, key, read_back_id, approval_id?, cancel_act?, told?}
+
+
+def _cancel_said(o: dict, refund: Optional[dict]) -> str:
+    """THE one wording of a cancel's ending, from the cancel act itself (trip.cancel's answer: its outcome and the refund it moves — the
+    approved quote's, never recomputed): CONFIRMED → the refund, or that nothing is returned; anything else ended → the booking stands."""
+    if o.get("kind") != "CONFIRMED":
+        return W["cancel_failed"]
+    return W["cancelled"].format(amount=_money(refund)) if (refund or {}).get("amount_minor") and _money(refund) else W["cancelled_no_refund"]
+
+
 async def cancel_stay(ctx, a: dict) -> dict:
+    """§4.5 by the booking's own state (stays.manage); a cancellable booking → trip.cancel's quote (AgAPI's read-back lines: the hotel and
+    dates, the refund and the free-cancellation day) and the fresh manage link to tap. Their tap there IS the yes (AP5, stay_booking.
+    proof_of: only the manage link that reached them approves a stay's cancel) — AgAPI tells Sasha (approval.given → cancel_tapped)."""
     hold = (await _kept(ctx.account)).get("hold") or {}
     if not hold.get("item_ref"):
         return {"status": "nothing_booked", "say": W["unreachable"]}
@@ -852,26 +867,123 @@ async def cancel_stay(ctx, a: dict) -> dict:
         return _refused(r)
     b = r.get("result") or {}
     c = (b.get("cancellation") or {}).get("outcome") or {}
-    if c.get("kind") == "CONFIRMED":   # §4.5 Cancel done: the amount is `paid`, refunding or refunded (P168 (b)) — never a second figure
+    mine = (await _kept(ctx.account)).get(CANCEL) or {}
+    if c.get("kind") in ("CONFIRMED", "FAILED", "REFUSED", "UNREACHABLE") and mine.get("cancel_act") == (b.get("cancellation") or {}).get("act_id"):
+        r = await _cancel_answer(ctx.account, mine)   # this door's own cancel: its act's answer (the same reader as its ending)
+        if r.get("ok"):
+            res = r.get("result") or {}
+            return {"status": "cancelled" if (res.get("outcome") or {}).get("kind") == "CONFIRMED" else "cancel_failed",
+                    "say": _cancel_said(res.get("outcome") or {}, res.get("refund"))}
+        return _refused(r)
+    if c.get("kind") == "CONFIRMED":   # cancelled through another door: stays.manage's money (§4.5 Cancel done)
         paid = b.get("paid") or {}
         if paid.get("state") in ("refunding", "refunded") and _money(paid):
             return {"status": "cancelled", "say": W["cancelled"].format(amount=_money(paid))}
+        if paid.get("state") == "taken":   # P298 · confirmed and nothing refunded: the rate kept it
+            return {"status": "cancelled", "say": W["cancelled_no_refund"]}
         log.warning("[stay_door] a CONFIRMED cancel with paid %s: no §4.5 row, Unreachable words", paid.get("state"))
         return {"status": "refused", "say": W["unreachable"]}
     if c.get("kind") == "UNKNOWN":
         return {"status": "cancel_unknown", "say": W["cancel_unknown"]}
     if not b.get("manageable"):   # Q80: past manage_until
         return {"status": "closed", "say": W["cancel_closed"]}
-    kind = (b.get("cancel_cost") or {}).get("kind")
-    if kind == "non_refundable":
-        return {"status": "non_refundable", "say": W["cancel_non_refundable"]}
-    if kind == "review":
+    if (b.get("cancel_cost") or {}).get("kind") == "review":
         return {"status": "review", "say": W["cancel_review"]}
-    if kind in ("free", "penalty", "not_stated"):   # each ends "Reply CANCEL": refused by name until the door can press (NEEDS)
-        return await _needs(ctx.account, "cancel_proof", *(("cancel_refund",) if kind != "not_stated" else ()),
-                            say=W["cancel_not_yet"])
-    log.warning("[stay_door] cancel_cost %s: no §4.5 row, Unreachable words", kind)
-    return {"status": "refused", "say": W["unreachable"]}
+    if not b.get("act_id") or not b.get("manage_url"):
+        log.warning("[stay_door] stays.manage gave no act_id or manage_url: no quote, Unreachable words")
+        return {"status": "refused", "say": W["unreachable"]}
+    key = _new_key("cancel", b["act_id"])
+    q = await _send(ctx.account, OP.TRIP_CANCEL, {"act_id": b["act_id"]}, key=key)   # no approval: AgAPI answers with the quote
+    e = KC.refusal(q)
+    if e.get("code") == ERR.MANAGE_WINDOW_CLOSED:
+        return {"status": "closed", "say": W["cancel_closed"]}
+    if e.get("code") == ERR.NOT_CANCELLABLE:
+        return {"status": "review", "say": W["cancel_review"]}
+    d = e.get("details") or {}
+    lines = [str(x) for x in ((d.get("read_back") or {}).get("lines") or [])]
+    if e.get("code") != ERR.APPROVAL_REQUIRED or not d.get("read_back_id") or not lines:
+        return _refused(q)
+    await _keep(ctx.account, **{CANCEL: {"booking_act": b["act_id"], "item_ref": hold["item_ref"], "key": key,
+                                         "read_back_id": d["read_back_id"]}})
+    return {"status": "cancel_quote", "open": b["manage_url"],
+            "say": " ".join(lines) + " " + W["cancel_tap"].format(url=b["manage_url"])}
+
+
+async def _cancel_of(**match: str):
+    """→ (account, its kept cancel) whose field equals the event's id — the one lookup for a cancel's events."""
+    from agapi import s2_memory as M
+    for account, door in await M.accounts_with(KIND):
+        c = (door or {}).get(CANCEL) or {}
+        if c and all(v and c.get(k) == v for k, v in match.items()):
+            return account, c
+    return None, None
+
+
+async def _cancel_answer(account: str, c: dict) -> Dict[str, Any]:
+    """THE cancel act's answer: trip.cancel again with ITS key and approval — the same act answered (AgAPI: the operation's own output,
+    {act_id, outcome, refund}); in flight while the seat works (idempotency_in_flight)."""
+    return await _send(account, OP.TRIP_CANCEL, {"act_id": c["booking_act"]}, key=c["key"], approval=c["approval_id"])
+
+
+async def _tell_cancel(account: str, c: dict, say: str, what: str) -> None:
+    from booking_signer import channel as CH
+    from agapi import s2_memory as M
+    await CH.tell(account, say, news_key=f"cancel:{c['booking_act']}", owed=f"{what}:{c['booking_act']}")   # its own outbound, once
+    await M.note_pending(account, [{"tool": "cancel_stay", "ok": True, "status": what}], say)
+
+
+async def cancel_tapped(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
+    """approval.given for the read-back this door quoted: the guest tapped "cancel" on their manage link. → trip.cancel with that
+    Approval (the SAME key as the quote: one act), then "Cancelling now"; AgAPI's refusal → the booking stands, said."""
+    d = (event or {}).get("data") or {}
+    account, c = await _cancel_of(read_back_id=str(d.get("read_back_id") or ""))
+    if not account:
+        return {"told": False, "why": "not_a_cancel"}
+    if not await _same_host(account, target):
+        log.warning("[stay_door] approval.given signed by %s, but this stay was made on another AgAPI: ignored", target)
+        return {"told": False, "why": "other_host"}
+    if c.get("approval_id"):
+        return {"told": False, "why": "already_told"}
+    c = {**c, "approval_id": str(d.get("approval_id") or "")}
+    await _keep(account, **{CANCEL: c})   # claimed BEFORE it is sent: a second delivery sends nothing
+    r = await _cancel_answer(account, c)
+    e = KC.refusal(r)
+    act = (r.get("result") or {}).get("act_id") if r.get("ok") else (e.get("details") or {}).get("act_id")
+    if r.get("ok") or e.get("code") in (ERR.OUTCOME_UNKNOWN, ERR.IDEMPOTENCY_IN_FLIGHT):
+        await _keep(account, **{CANCEL: {**c, **({"cancel_act": act} if act else {})}})
+        await _tell_cancel(account, c, W["cancelling"], "cancelling")
+        return {"told": True, "kind": "cancelling"}
+    log.warning("[stay_door] trip.cancel with the tap refused %s (%s): the booking stands", e.get("code"), e.get("rule"))
+    await _keep(account, **{CANCEL: {**c, "told": "refused"}})
+    await _tell_cancel(account, c, W["cancel_failed"], "cancel_end")
+    return {"told": True, "kind": "refused"}
+
+
+async def cancel_ended(event: dict, target: Optional[str] = None) -> Dict[str, Any]:
+    """act.cancelled (the BOOKING's act: AgAPI's _cancelled) or act.failed (the CANCEL's own act) — keyed on the act, since a cancel has
+    no read_back_id. The truth is the cancel act's own answer (_cancel_answer); told once (the record keeps what it told)."""
+    d = (event or {}).get("data") or {}
+    act = str(d.get("act_id") or "")
+    account, c = await (_cancel_of(booking_act=act) if event.get("event") == "act.cancelled" else _cancel_of(cancel_act=act))
+    if not account or not c.get("approval_id"):
+        return {"told": False, "why": "not_a_cancel"}
+    if not await _same_host(account, target):
+        log.warning("[stay_door] %s signed by %s, but this stay was made on another AgAPI: ignored", event.get("event"), target)
+        return {"told": False, "why": "other_host"}
+    if c.get("told"):
+        return {"told": False, "why": "already_told"}
+    r = await _cancel_answer(account, c)
+    if not r.get("ok"):
+        e = KC.refusal(r)
+        log.warning("[stay_door] a cancel ended but its answer is %s (%s): not told yet", e.get("code"), e.get("rule"))
+        raise NotYet(e.get("code") or "refused")
+    res = r.get("result") or {}
+    kind = str((res.get("outcome") or {}).get("kind") or "")
+    if kind not in ("CONFIRMED", "FAILED", "REFUSED", "UNREACHABLE"):
+        return {"told": False, "why": "not_settled", "kind": kind}
+    await _keep(account, **{CANCEL: {**c, "told": kind}})   # claimed BEFORE it is said
+    await _tell_cancel(account, c, _cancel_said(res.get("outcome") or {}, res.get("refund")), "cancel_end")
+    return {"told": True, "kind": kind}
 
 
 # ── the tools ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

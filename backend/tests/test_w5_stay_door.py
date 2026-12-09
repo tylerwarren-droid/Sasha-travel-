@@ -183,7 +183,7 @@ class StayDoor(unittest.TestCase):
         self.assertIn("This rate is non-refundable: once booked, you can't cancel it for a refund. Reply YES to book it.", r["say"])
 
     def test_no_refusal_by_name_is_left_for_the_offer_or_the_read_back(self):
-        self.assertEqual(set(SD.NEEDS), {"cancel_proof", "cancel_refund"})   # P216: hotel_name, check_out, the number are AgAPI's now
+        self.assertEqual(set(SD.NEEDS), set())   # P216: hotel_name, check_out, the number are AgAPI's; P298: the cancel's yes and refund too
         self.turn(SD.check_stay, CHECK)
         r = self.turn(SD.hold_stay, {"rate": 1})
         self.assertEqual(r["status"], "read_back")
@@ -303,24 +303,14 @@ class StayDoor(unittest.TestCase):
                                "Cancelled. €1240.00 is on its way back to your card; banks take 5–7 working days."),
                               ({"cancellation": {"act_id": "act_c", "outcome": {"kind": "UNKNOWN"}}}, W["cancel_unknown"]),
                               ({"manageable": False, "can_cancel": False, "cancel_cost": None}, "This booking can no longer be changed."),
-                              ({"cancel_cost": {**MANAGED["cancel_cost"], "kind": "non_refundable"}},
-                               "This booking is non-refundable, so it can't be cancelled for a refund."),
+                              ({"cancellation": {"act_id": "act_c", "outcome": {"kind": "CONFIRMED"}},
+                                "paid": {"amount_minor": 124000, "currency": "EUR", "state": "taken"}},
+                               "Cancelled. This rate had no refund, so nothing is returned."),   # P298 · confirmed, nothing refunded
                               ({"cancel_cost": {**MANAGED["cancel_cost"], "kind": "review"}},
                                "This booking can't be cancelled here. Contact us and quote your reservation number.")):
             self.mem.clear(); self.noted.clear(); self.fake.seen.clear()
             self.assertEqual(self._booked(**booking)["say"], said, booking)
             self.assertEqual(self.fake.of("trip.cancel"), [])
-
-    def test_a_cancel_that_asks_reply_cancel_is_refused_by_name_and_nothing_is_cancelled(self):
-        """free / penalty / not_stated end "Reply CANCEL": the yes needs the manage link's token (AP5) and free / penalty name a refund
-        figure — neither is a field a door gets (CR). §4.5's interim row is said, never the Unreachable words (nothing was being booked)."""
-        for kind, needs in (("free", ["cancel_proof", "cancel_refund"]), ("penalty", ["cancel_proof", "cancel_refund"]),
-                            ("not_stated", ["cancel_proof"])):
-            self.mem.clear(); self.noted.clear(); self.fake.seen.clear()
-            r = self._booked(cancel_cost={**MANAGED["cancel_cost"], "kind": kind})
-            self.assertEqual((r["status"], r["needs"], r["say"]), ("not_built", needs, SD.W["cancel_not_yet"]), kind)
-            self.assertEqual(self.fake.of("trip.cancel"), [])
-            self.assertTrue(self.noted)
 
     # ── K27 · the door holds no booking rule, price, term, deadline or Stripe key ──────────────────────────────────────────────
     def test_k27_nothing_of_the_engines_lives_in_the_door(self):

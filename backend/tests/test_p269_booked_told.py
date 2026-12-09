@@ -230,7 +230,7 @@ class Wiring(unittest.TestCase):
     def test_registration_names_the_two_endings_and_never_prints_the_secret(self):
         with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "agapi_webhook_register.py")) as f:
             src = f.read()
-        self.assertEqual(SD.EVENTS, ("act.confirmed", "act.failed"))
+        self.assertEqual(SD.EVENTS, ("act.confirmed", "act.failed", "act.cancelled", "approval.given"))   # P298: a cancel's tap and end
         self.assertIn("list(SD.EVENTS)", src)
         self.assertIn("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", src)
         self.assertNotRegex(src, r"\{secret|secret\)|log\.", "the secret is never formatted, printed or logged")
